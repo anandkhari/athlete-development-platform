@@ -6,111 +6,127 @@ import {
   Calendar,
   Coins,
   ArrowUpRight,
-  TrendingUp,
-  TrendingDown,
-  Minus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function OverviewStrip({ overview, isRefreshing }) {
+export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
   if (!overview) return null;
 
-  const { overallAttendance, activeStudents, sessionsHeld, stillToCollect } =
-    overview;
+  const { overallAttendance, activeStudents, sessionsHeld, stillToCollect } = overview;
 
+  // 1. Active Students
   const totalAthletes = activeStudents?.total ?? 0;
-  const footballCount = activeStudents?.football ?? 0;
-  const khokhoCount = activeStudents?.khokho ?? 0;
-  const swimmingCount = activeStudents?.swimming ?? 0;
+  const footballStudents = activeStudents?.football ?? 0;
+  const khokhoStudents = activeStudents?.khokho ?? 0;
+  const swimmingStudents = activeStudents?.swimming ?? 0;
 
+  // 2. Attendance
   const attRate = overallAttendance?.rate ?? 0;
-  const hasAttendanceRecords =
-    (overallAttendance?.totalRecords ?? 0) > 0;
+  const hasAttendanceRecords = (overallAttendance?.totalRecords ?? 0) > 0;
   const presentRecords = overallAttendance?.presentRecords ?? 0;
   const totalRecords = overallAttendance?.totalRecords ?? 0;
 
-  const totalSessions = sessionsHeld?.total ?? 0;
-  const targetSessions = sessionsHeld?.target ?? 36;
-  const sessionProgress = targetSessions > 0
-    ? Math.min(Math.round((totalSessions / targetSessions) * 100), 100)
-    : 0;
+  // 3. Training Sessions by Sport
+  const targetPerSport = 12;
 
+  const footballHeld =
+    sessionsPerSport?.football?.held ??
+    overview?.sessionsHeld?.bySport?.football ??
+    0;
+  const khokhoHeld =
+    sessionsPerSport?.khokho?.held ??
+    overview?.sessionsHeld?.bySport?.khokho ??
+    0;
+  const swimmingHeld =
+    sessionsPerSport?.swimming?.held ??
+    overview?.sessionsHeld?.bySport?.swimming ??
+    0;
+
+  const footballTarget = sessionsPerSport?.football?.target ?? targetPerSport;
+  const khokhoTarget = sessionsPerSport?.khokho?.target ?? targetPerSport;
+  const swimmingTarget = sessionsPerSport?.swimming?.target ?? targetPerSport;
+
+  const footballProgress = Math.min(100, Math.round((footballHeld / footballTarget) * 100));
+  const khokhoProgress = Math.min(100, Math.round((khokhoHeld / khokhoTarget) * 100));
+  const swimmingProgress = Math.min(100, Math.round((swimmingHeld / swimmingTarget) * 100));
+
+  // 4. Fees
   const collectedAmount = stillToCollect?.collected ?? 0;
-  const pendingAmount =
-    stillToCollect?.pending ?? (stillToCollect?.stillToCollect ?? 0);
+  const pendingAmount = stillToCollect?.pending ?? (stillToCollect?.stillToCollect ?? 0);
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 mb-6 relative">
+    <div className="relative mb-6">
       {isRefreshing && (
-        <div className="absolute top-3 right-4 flex items-center gap-1.5 text-[11px] font-semibold text-[#258cf4] animate-pulse">
+        <div className="absolute -top-6 right-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#258cf4] animate-pulse">
           <span className="w-2 h-2 rounded-full bg-[#258cf4]" />
           Updating live data...
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 lg:divide-x divide-slate-100">
+      {/* 4 Overview Sections matching reference design */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-row gap-5 items-stretch">
         
         {/* 1. Active Students */}
         <Link
           href="/admin/players"
-          className="group block pt-2 sm:pt-0 lg:pr-6 transition-all"
+          className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 flex flex-col justify-between hover:shadow-md transition-all group shrink-0 lg:w-[220px] xl:w-[240px]"
         >
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-12 h-12 rounded-full bg-blue-50 text-[#258cf4] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Users className="w-6 h-6 stroke-[2.2]" />
-            </div>
-            <div>
-              <span className="text-lg font-bold text-slate-800 tracking-tight">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#258cf4] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Users className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <span className="text-sm sm:text-base font-bold text-slate-800 tracking-tight">
                 Active Students
+              </span>
+            </div>
+
+            <div className="flex items-baseline gap-1.5 mb-3">
+              <span className="text-3xl font-black text-slate-950 tracking-tight leading-none">
+                {totalAthletes}
+              </span>
+              <span className="text-sm font-semibold text-slate-500">
+                athletes
               </span>
             </div>
           </div>
 
-          <div className="flex items-baseline gap-2 mb-2">
-            <span className="text-4xl font-bold text-slate-950 tracking-tight">
-              {totalAthletes}
-            </span>
-            <span className="text-lg font-semibold text-slate-500">
-              athletes
-            </span>
-          </div>
-
-          <div className="inline-flex items-center rounded-full bg-slate-50 border border-slate-200/70 px-3 py-1 text-[11px] font-medium text-slate-600 group-hover:border-blue-200 transition-colors">
-            Football {footballCount} · Kho Kho {khokhoCount} · Swimming {swimmingCount}
+          <div className="inline-flex items-center rounded-full bg-slate-50 border border-slate-200/70 px-3 py-1 text-[11px] font-medium text-slate-600 group-hover:border-blue-200 transition-colors w-fit">
+            Football {footballStudents} · Kho Kho {khokhoStudents} · Swimming {swimmingStudents}
           </div>
         </Link>
 
         {/* 2. Attendance */}
         <Link
           href="/admin/sessions"
-          className="group block pt-4 sm:pt-0 sm:pl-4 lg:pl-6 lg:pr-6 transition-all"
+          className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 flex flex-col justify-between hover:shadow-md transition-all group shrink-0 lg:w-[180px] xl:w-[200px]"
         >
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Activity className="w-6 h-6 stroke-[2.2]" />
-            </div>
-            <div>
-              <span className="text-lg font-bold text-slate-800 tracking-tight">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Activity className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <span className="text-sm sm:text-base font-bold text-slate-800 tracking-tight">
                 Attendance
               </span>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 mb-2">
-            {hasAttendanceRecords ? (
-              <span className="text-4xl font-black text-slate-950 tracking-tight">
-                {attRate}%
-              </span>
-            ) : (
-              <>
-                <span className="text-3xl font-black text-slate-950 tracking-tight">
-                  —
+            <div className="flex items-center gap-2 mb-3">
+              {hasAttendanceRecords ? (
+                <span className="text-3xl font-black text-slate-950 tracking-tight leading-none">
+                  {attRate}%
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                  No records
-                </span>
-              </>
-            )}
+              ) : (
+                <>
+                  <span className="text-3xl font-black text-slate-950 tracking-tight leading-none">
+                    —
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                    No records
+                  </span>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="text-xs font-medium text-slate-500">
@@ -118,77 +134,150 @@ export function OverviewStrip({ overview, isRefreshing }) {
           </div>
         </Link>
 
-        {/* 3. Sessions */}
-        <Link
-          href="/admin/sessions"
-          className="group block pt-4 sm:pt-4 lg:pt-0 lg:pl-6 lg:pr-6 transition-all"
-        >
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-12 h-12  rounded-full bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Calendar className="w-6 h-6 stroke-[2.2]" />
-            </div>
-            <div>
-              <span className="text-lg font-bold text-slate-800 tracking-tight">
-                Sessions
+        {/* 3. Training Sessions by Sport */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 flex flex-col justify-between flex-1 min-w-0 md:col-span-2 lg:col-span-auto">
+          {/* Header row */}
+          <div className="flex items-center justify-between gap-3 mb-3.5 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                <Calendar className="w-4 h-4 stroke-[2.2]" />
+              </div>
+              <span className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+                Training Sessions by Sport
               </span>
             </div>
-          </div>
 
-          <div className="flex items-baseline gap-1.5 mb-1.5">
-            <span className="text-3xl font-black text-slate-950 tracking-tight">
-              {totalSessions}
-            </span>
-            <span className="text-lg font-bold text-slate-400">
-              / {targetSessions}
+            <span className="rounded-full bg-purple-50 text-purple-700 border border-purple-200/60 px-2.5 py-0.5 text-[11px] font-semibold">
+              Target: 12 sessions per sport
             </span>
           </div>
 
-          <div className="text-xs font-medium text-slate-500 mb-2">
-            Target: 12 per sport × 3 sports
-          </div>
+          {/* 3 Sport Progress Cards side by side */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+            
+            {/* Football */}
+            <Link
+              href="/admin/sessions"
+              className="bg-[#eef8f2] border border-[#d2edd9] hover:border-[#b8e2c2] rounded-2xl p-3 flex flex-col justify-between transition-all group/sport shadow-2xs"
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-base leading-none">⚽</span>
+                <span className="text-xs sm:text-sm font-bold text-slate-800 group-hover/sport:text-emerald-700 transition-colors">
+                  Football
+                </span>
+              </div>
 
-          {/* Clean progress bar */}
-          <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-purple-500 rounded-full transition-all duration-500"
-              style={{ width: `${sessionProgress}%` }}
-            />
+              <div className="flex items-baseline gap-1 my-1">
+                <span className="text-2xl font-black text-slate-950 tracking-tight leading-none">
+                  {footballHeld}
+                </span>
+                <span className="text-xs font-bold text-slate-400">
+                  / {footballTarget}
+                </span>
+              </div>
+
+              <div className="h-1.5 w-full bg-emerald-200/60 rounded-full overflow-hidden mt-2">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                  style={{ width: `${footballProgress}%` }}
+                />
+              </div>
+            </Link>
+
+            {/* Kho Kho */}
+            <Link
+              href="/admin/sessions"
+              className="bg-[#fef8ed] border border-[#fde7bf] hover:border-[#fadba3] rounded-2xl p-3 flex flex-col justify-between transition-all group/sport shadow-2xs"
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-base leading-none">🏃</span>
+                <span className="text-xs sm:text-sm font-bold text-slate-800 group-hover/sport:text-amber-700 transition-colors">
+                  Kho Kho
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-1 my-1">
+                <span className="text-2xl font-black text-slate-950 tracking-tight leading-none">
+                  {khokhoHeld}
+                </span>
+                <span className="text-xs font-bold text-slate-400">
+                  / {khokhoTarget}
+                </span>
+              </div>
+
+              <div className="h-1.5 w-full bg-amber-200/60 rounded-full overflow-hidden mt-2">
+                <div
+                  className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                  style={{ width: `${khokhoProgress}%` }}
+                />
+              </div>
+            </Link>
+
+            {/* Swimming */}
+            <Link
+              href="/admin/sessions"
+              className="bg-[#eef5fe] border border-[#d3e5fe] hover:border-[#b8d7fe] rounded-2xl p-3 flex flex-col justify-between transition-all group/sport shadow-2xs"
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-base leading-none">🏊</span>
+                <span className="text-xs sm:text-sm font-bold text-slate-800 group-hover/sport:text-[#258cf4] transition-colors">
+                  Swimming
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-1 my-1">
+                <span className="text-2xl font-black text-slate-950 tracking-tight leading-none">
+                  {swimmingHeld}
+                </span>
+                <span className="text-xs font-bold text-slate-400">
+                  / {swimmingTarget}
+                </span>
+              </div>
+
+              <div className="h-1.5 w-full bg-blue-200/60 rounded-full overflow-hidden mt-2">
+                <div
+                  className="h-full bg-[#258cf4] rounded-full transition-all duration-500"
+                  style={{ width: `${swimmingProgress}%` }}
+                />
+              </div>
+            </Link>
+
           </div>
-        </Link>
+        </div>
 
         {/* 4. Fees */}
         <Link
           href="/admin/fees"
-          className="group block pt-4 sm:pt-4 lg:pt-0 lg:pl-6 transition-all"
+          className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 flex flex-col justify-between hover:shadow-md transition-all group shrink-0 lg:w-[240px] xl:w-[270px]"
         >
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-12 h-12  rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Coins className="w-6 h-6 stroke-[2.2]" />
-            </div>
-            <div>
-              <span className="text-lg font-bold text-slate-800 tracking-tight">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Coins className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <span className="text-sm sm:text-base font-bold text-slate-800 tracking-tight">
                 Fees
+              </span>
+            </div>
+
+            <div className="flex items-baseline gap-1.5 mb-3 flex-wrap">
+              <span className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight">
+                ₹{collectedAmount.toLocaleString("en-IN")}
+              </span>
+              <span className="text-xs font-semibold text-slate-500">
+                collected
+              </span>
+              <span className="text-slate-300">·</span>
+              <span className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight">
+                ₹{pendingAmount.toLocaleString("en-IN")}
+              </span>
+              <span className="text-xs font-semibold text-slate-500">
+                pending
               </span>
             </div>
           </div>
 
-          <div className="flex items-baseline gap-2 mb-2 flex-wrap">
-            <span className="text-2xl font-black text-slate-950 tracking-tight">
-              ₹{collectedAmount.toLocaleString("en-IN")}
-            </span>
-            <span className="text-xs font-semibold text-slate-500">
-              collected
-            </span>
-            <span className="text-slate-300">·</span>
-            <span className="text-2xl font-black text-slate-950 tracking-tight">
-              ₹{pendingAmount.toLocaleString("en-IN")}
-            </span>
-            <span className="text-xs font-semibold text-slate-500">
-              pending
-            </span>
-          </div>
-
-          <div className="text-xs font-medium text-[#258cf4] group-hover:underline flex items-center gap-1">
+          <div className="text-xs font-semibold text-[#258cf4] group-hover:underline flex items-center gap-1">
             <span>View Fee Details</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </div>

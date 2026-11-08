@@ -3,19 +3,56 @@ import React from "react";
 export function DashboardSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
-      {/* Overview Strip Unified Card Skeleton */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 lg:divide-x divide-slate-100">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="pt-2 sm:pt-0 lg:px-4 space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 bg-slate-100 rounded-full" />
-                <div className="h-3.5 w-24 bg-slate-200 rounded" />
-              </div>
-              <div className="h-8 w-28 bg-slate-200 rounded" />
-              <div className="h-6 w-36 bg-slate-100 rounded-full" />
+      {/* Overview Strip 4 Cards Skeleton */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-row gap-5 items-stretch">
+        {/* Card 1: Active Students */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs shrink-0 lg:w-[220px] xl:w-[240px] space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 bg-slate-100 rounded-xl" />
+            <div className="h-4 w-24 bg-slate-200 rounded" />
+          </div>
+          <div className="h-8 w-20 bg-slate-200 rounded" />
+          <div className="h-6 w-36 bg-slate-100 rounded-full" />
+        </div>
+
+        {/* Card 2: Attendance */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs shrink-0 lg:w-[180px] xl:w-[200px] space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 bg-slate-100 rounded-xl" />
+            <div className="h-4 w-20 bg-slate-200 rounded" />
+          </div>
+          <div className="h-8 w-16 bg-slate-200 rounded" />
+          <div className="h-4 w-24 bg-slate-100 rounded" />
+        </div>
+
+        {/* Card 3: Training Sessions by Sport */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs flex-1 min-w-0 md:col-span-2 lg:col-span-auto space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="h-9 w-9 bg-slate-100 rounded-xl" />
+              <div className="h-4 w-40 bg-slate-200 rounded" />
             </div>
-          ))}
+            <div className="h-5 w-32 bg-slate-100 rounded-full" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-24 bg-slate-50 border border-slate-100 rounded-2xl p-3 space-y-2">
+                <div className="h-4 w-20 bg-slate-200 rounded" />
+                <div className="h-6 w-14 bg-slate-200 rounded" />
+                <div className="h-1.5 w-full bg-slate-200 rounded-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Card 4: Fees */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs shrink-0 lg:w-[240px] xl:w-[270px] space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 bg-slate-100 rounded-xl" />
+            <div className="h-4 w-16 bg-slate-200 rounded" />
+          </div>
+          <div className="h-8 w-32 bg-slate-200 rounded" />
+          <div className="h-4 w-28 bg-slate-100 rounded" />
         </div>
       </div>
 

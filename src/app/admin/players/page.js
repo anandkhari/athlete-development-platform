@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, Suspense } from "react";
+import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Search,
@@ -20,6 +21,9 @@ import {
   X,
   Table as TableIcon,
   LayoutGrid,
+  Edit2,
+  Power,
+  IndianRupee,
 } from "lucide-react";
 import {
   fetchPlayers,
@@ -36,13 +40,21 @@ import {
   getStudentProgramme,
   syncProgrammeTag,
   calculateAge,
+  formatSportName,
 } from "@/lib/players";
 import { cn } from "@/lib/utils";
-import { StudentTable } from "@/components/admin/students/StudentTable";
 import { StudentCards } from "@/components/admin/students/StudentCards";
 import RecordPaymentDialog from "@/components/admin/fees/RecordPaymentDialog";
 
 const LIPS_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+
+function getSportBadgeClass(sport) {
+  const s = (sport || "").toLowerCase();
+  if (s.includes("foot")) return "bg-blue-50 text-[#258cf4] border-blue-100";
+  if (s.includes("kho")) return "bg-amber-50 text-amber-600 border-amber-100";
+  if (s.includes("swim")) return "bg-cyan-50 text-cyan-600 border-cyan-100";
+  return "bg-slate-50 text-slate-700 border-slate-200";
+}
 
 function StudentsDirectoryContent() {
   const router = useRouter();
@@ -449,16 +461,27 @@ function StudentsDirectoryContent() {
       {/* PAGE HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-2 border-b border-slate-200/60">
         <div>
-          <div className="flex items-center gap-2 mb-1 flex-wrap">
+          <div className="flex items-center gap-2.5 mb-1 flex-wrap">
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-950 tracking-tight">
               Students
             </h1>
             <span className="rounded-full bg-blue-50 text-[#258cf4] border border-blue-200/60 px-2.5 py-0.5 text-[11px] font-bold">
               LIPS-37
             </span>
+            <span className="text-xs font-semibold text-slate-500 bg-white px-2.5 py-0.5 rounded-full border border-slate-200/80 shadow-2xs">
+              {filteredPlayers.length === players.length
+                ? `${players.length} Total Students`
+                : `${filteredPlayers.length} of ${players.length} Students`}
+            </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 font-medium">
-            Little India Public School student athletes & squad roster
+          <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
+            <span className="font-bold text-slate-800">
+              {filteredPlayers.length === players.length
+                ? `${players.length} Total Students`
+                : `Showing ${filteredPlayers.length} of ${players.length} students`}
+            </span>
+            <span className="text-slate-300 mx-2">•</span>
+            <span>Little India Public School student athletes & squad roster</span>
           </p>
         </div>
         <button
@@ -736,12 +759,191 @@ function StudentsDirectoryContent() {
             onRecordPayment={handleOpenPayment}
           />
         ) : (
-          <StudentTable
-            players={filteredPlayers}
-            onEdit={handleOpenEdit}
-            onToggleStatus={(player) => setDeactivateTarget(player)}
-            onRecordPayment={handleOpenPayment}
-          />
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <th className="py-4 pl-6 pr-3 w-14 text-slate-400 font-mono text-left">#</th>
+                  <th className="py-4 px-4 sm:px-6">Student</th>
+                  <th className="py-4 px-4 sm:px-6">Class</th>
+                  <th className="py-4 px-4 sm:px-6">Sport</th>
+                  <th className="py-4 px-4 sm:px-6">Programme</th>
+                  <th className="py-4 px-4 sm:px-6">Total Paid</th>
+                  <th className="py-4 px-4 sm:px-6 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filteredPlayers.map((player, index) => {
+                  const isActive = player.status === "active";
+                  const prog = getStudentProgramme(player.tags);
+                  const programmeLabel =
+                    prog?.type === "scholarship"
+                      ? "Scholarship"
+                      : prog?.type === "standard"
+                      ? "Standard"
+                      : "—";
+
+                  const serialNumber = String(index + 1).padStart(2, "0");
+
+                  return (
+                    <tr
+                      key={player.id}
+                      className={cn(
+                        "hover:bg-slate-50/60 transition-colors group",
+                        !isActive && "opacity-60 text-slate-400 bg-slate-50/30"
+                      )}
+                    >
+                      {/* 0. Serial Number (#) */}
+                      <td className="py-3.5 pl-6 pr-3 whitespace-nowrap text-xs font-mono font-medium text-slate-400 select-none">
+                        {serialNumber}
+                      </td>
+
+                      {/* 1. Student Avatar & Name */}
+                      <td className="py-3.5 px-4 sm:px-6">
+                        <div className="flex items-center gap-3">
+                          {player.photo_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={player.photo_url}
+                              alt={player.name}
+                              className="w-10 h-10 rounded-2xl object-cover border border-slate-200 shadow-2xs shrink-0"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }}
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-100 text-[#258cf4] flex items-center justify-center font-bold text-xs uppercase shrink-0 shadow-2xs">
+                              {player.name ? player.name.slice(0, 2) : "ST"}
+                            </div>
+                          )}
+                          <div>
+                            <Link
+                              href={`/admin/players/${player.id}`}
+                              className={cn(
+                                "font-bold transition-colors hover:text-[#258cf4] block leading-tight",
+                                isActive ? "text-slate-900" : "text-slate-500"
+                              )}
+                            >
+                              {player.name}
+                            </Link>
+                            {player.jersey_number && (
+                              <span className="text-[10px] text-slate-400 font-mono">
+                                #{player.jersey_number}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* 2. Class */}
+                      <td className="py-3.5 px-4 sm:px-6 text-slate-600 font-medium text-xs">
+                        {player.grade_class || "—"}
+                      </td>
+
+                      {/* 3. Sport */}
+                      <td className="py-3.5 px-4 sm:px-6">
+                        <span
+                          className={cn(
+                            "inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold border shadow-2xs",
+                            getSportBadgeClass(player.primary_sport)
+                          )}
+                        >
+                          {formatSportName(player.primary_sport)}
+                        </span>
+                      </td>
+
+                      {/* 4. Programme */}
+                      <td className="py-3.5 px-4 sm:px-6 text-slate-600 font-medium text-xs">
+                        {programmeLabel === "Scholarship" ? (
+                          <span className="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-100">
+                            Scholarship
+                          </span>
+                        ) : programmeLabel === "Standard" ? (
+                          <span className="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-100">
+                            Standard
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+
+                      {/* 5. Total Paid & Fee Status */}
+                      <td className="py-3.5 px-4 sm:px-6">
+                        <div className="flex items-center flex-wrap gap-1.5">
+                          <span
+                            className={cn(
+                              "font-mono font-bold text-xs",
+                              Number(player.total_paid || 0) > 0
+                                ? "text-slate-900"
+                                : "text-slate-400 font-medium"
+                            )}
+                          >
+                            ₹{Number(player.total_paid || 0).toLocaleString("en-IN")}
+                          </span>
+
+                          {player.fee_status === "credit" && (
+                            <span className="font-sans font-bold text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full whitespace-nowrap">
+                              +₹{Math.abs(Number(player.balance || 0)).toLocaleString("en-IN")} Adv
+                            </span>
+                          )}
+                          {player.fee_status === "due" && (
+                            <span className="font-sans font-bold text-[10px] text-rose-700 bg-rose-50 border border-rose-200/80 px-2 py-0.5 rounded-full whitespace-nowrap">
+                              Due: ₹{Number(player.balance || 0).toLocaleString("en-IN")}
+                            </span>
+                          )}
+                          {player.fee_status === "settled" && (
+                            <span className="font-sans font-bold text-[10px] text-teal-700 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-full whitespace-nowrap">
+                              Settled
+                            </span>
+                          )}
+                          {player.fee_status === "scholarship" && (
+                            <span className="font-sans font-medium text-[10px] text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full whitespace-nowrap">
+                              Funded
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* 6. Actions */}
+                      <td className="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPayment(player)}
+                            title="Record Payment"
+                            className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer"
+                          >
+                            <IndianRupee className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(player)}
+                            title="Edit Student Profile"
+                            className="p-2 text-slate-400 hover:text-[#258cf4] hover:bg-blue-50 rounded-xl transition-colors cursor-pointer"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeactivateTarget(player)}
+                            title={isActive ? "Deactivate" : "Activate"}
+                            className={cn(
+                              "p-2 rounded-xl transition-colors cursor-pointer",
+                              isActive
+                                ? "text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                : "text-slate-400 hover:text-[#258cf4] hover:bg-blue-50"
+                            )}
+                          >
+                            <Power className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

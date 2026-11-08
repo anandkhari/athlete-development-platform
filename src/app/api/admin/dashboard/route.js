@@ -634,6 +634,7 @@ export async function GET(request) {
         sessionsHeld: {
           total: totalSessionsHeldThisMonth,
           target: 36, // 12 per sport × 3 sports
+          bySport: sessionsHeldBySport,
           sample: false,
         },
         // Card 4: Still to collect this month (Live Fees)

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import {
   Calendar as CalendarIcon,
@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Sliders,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Bell,
 } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
@@ -35,6 +37,23 @@ export default function AdminDashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+
+  // Month picker input reference
+  const monthInputRef = useRef(null);
+
+  const handleOpenMonthPicker = () => {
+    try {
+      if (monthInputRef.current) {
+        if (typeof monthInputRef.current.showPicker === "function") {
+          monthInputRef.current.showPicker();
+        } else {
+          monthInputRef.current.focus();
+        }
+      }
+    } catch {
+      monthInputRef.current?.focus();
+    }
+  };
 
   const fetchDashboardData = useCallback(async (isBackground = false) => {
     if (!isBackground) {
@@ -211,24 +230,34 @@ export default function AdminDashboardPage() {
       <div className="flex flex-wrap items-center gap-2.5">
 
         {/* Month Selector */}
-        <div className="relative inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/90 bg-white/85 px-4 py-3 shadow-sm backdrop-blur-md transition-all hover:border-blue-200">
+        <button
+          type="button"
+          onClick={handleOpenMonthPicker}
+          className="relative inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/90 bg-white/85 px-4 py-3 shadow-sm backdrop-blur-md transition-all hover:border-blue-200 active:scale-95"
+          title="Change month"
+        >
+          <CalendarIcon className="h-6 w-6 shrink-0 text-[#258cf4] pointer-events-none" />
 
-          <CalendarIcon className="h-6 w-6 shrink-0 text-[#258cf4]" />
-
-          <span className="text-lg text-slate-800">
+          <span className="text-lg text-slate-800 pointer-events-none select-none">
             {formattedMonthLabel}
           </span>
 
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400 pointer-events-none" />
 
           <input
+            ref={monthInputRef}
             type="month"
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            title="Change month"
+            onChange={(e) => {
+              if (e.target.value) {
+                setMonth(e.target.value);
+              }
+            }}
+            className="sr-only pointer-events-none"
+            tabIndex={-1}
+            aria-hidden="true"
           />
-        </div>
+        </button>
 
         {/* Programme Selector */}
         <div className="relative inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/90 bg-white/85 px-4 py-3 shadow-sm backdrop-blur-md transition-all hover:border-blue-200">
@@ -254,15 +283,14 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Set Month Fee */}
-        <button
-          type="button"
-          onClick={() => setIsTopMonthFeeOpen(true)}
-          className="inline-flex items-center gap-2 rounded-2xl bg-[#258cf4] px-5 py-3 text-xs  text-white shadow-md shadow-blue-500/20 transition-all hover:bg-[#1676df] active:scale-95"
+        <Link
+          href="/admin/fees"
+          className="inline-flex items-center gap-2 rounded-2xl bg-[#258cf4] px-5 py-3 text-xs text-white shadow-md shadow-blue-500/20 transition-all hover:bg-[#1676df] active:scale-95"
           title="Set or adjust monthly fees"
         >
-          <Sliders className="h-6 w-6" />
-          <span className="text-lg">Set Month Fee</span>
-        </button>
+          <Sliders className="h-5 w-5" />
+          <span className="text-sm font-bold">Set Month Fee</span>
+        </Link>
 
         {/* Refresh */}
         <button
@@ -313,6 +341,7 @@ export default function AdminDashboardPage() {
           {/* Overview Strip (Unified 4-Metric Card matching the reference) */}
           <OverviewStrip
             overview={data?.overview}
+            sessionsPerSport={data?.sectionAttendance?.sessionsPerSport || data?.overview?.sessionsHeld?.bySport}
             isRefreshing={isRefreshing}
           />
 
