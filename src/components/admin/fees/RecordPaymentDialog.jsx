@@ -26,6 +26,7 @@ import {
   formatDisplayDate,
   classifyStudentFeeEligibility,
 } from "@/lib/fees";
+import ReceiptTemplate, { printReceipt } from "@/components/admin/fees/ReceiptTemplate";
 
 export default function RecordPaymentDialog({
   isOpen,
@@ -168,21 +169,24 @@ export default function RecordPaymentDialog({
   };
 
   const handlePrint = () => {
-    window.print();
+    printReceipt("lips-official-receipt-print");
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div
-        className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[94vh] overflow-y-auto flex flex-col animate-in zoom-in-95 duration-200"
+        className={cn(
+          "bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-h-[94vh] overflow-y-auto flex flex-col animate-in zoom-in-95 duration-200",
+          receiptData ? "max-w-4xl" : "max-w-xl"
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         {/* ========================================================================= */}
         {/* 1. SUCCESS RECEIPT VIEW                                                   */}
         {/* ========================================================================= */}
         {receiptData ? (
-          <div className="p-6 sm:p-8 space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div className="p-4 sm:p-6 space-y-4">
+            <div className="no-print flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
                   <CheckCircle2 className="w-6 h-6 stroke-[2.5]" />
@@ -192,87 +196,59 @@ export default function RecordPaymentDialog({
                   <p className="text-xs text-slate-500 font-medium">Official receipt generated</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-sm cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print Receipt</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Official Printable Receipt Card */}
-            <div
-              id="lips-official-receipt"
-              className="p-6 rounded-2xl border-2 border-slate-200 bg-white relative overflow-hidden font-sans shadow-xs space-y-4"
-            >
-              <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-xs tracking-wider">
-                    LIPS
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-black text-slate-900">Little India Public School</h3>
-                    <p className="text-[11px] text-slate-500">Athletic Academy · Official Fee Receipt</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="font-mono text-xs font-bold text-slate-900 block">
-                    {receiptData.receipt_number}
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-medium">
-                    {formatDisplayDate(receiptData.payment_date)}
-                  </span>
-                </div>
+            {/* Official Printable Standard Receipt Template */}
+            <div className="overflow-x-auto bg-slate-100/80 p-3 sm:p-6 rounded-2xl flex justify-center border border-slate-200/80">
+              <div className="shadow-xl bg-white border border-slate-200">
+                <ReceiptTemplate
+                  student={{
+                    studentName: receiptData.student?.name,
+                    className: receiptData.student?.grade_class,
+                    sport: receiptData.student?.sport,
+                    programme: activeStudent?.program || "Special Training Programme",
+                  }}
+                  receiptNumber={receiptData.receipt_number}
+                  admissionFee={0}
+                  payment={{
+                    paymentStatus:
+                      receiptData.resulting_status === "paid"
+                        ? "Paid"
+                        : receiptData.resulting_status === "partially_paid"
+                        ? "Partial"
+                        : "Paid",
+                    paymentDate: receiptData.payment_date,
+                    monthlyFee: receiptData.charge_amount,
+                    amountPaid: receiptData.amount_received,
+                    balanceDue: receiptData.outstanding,
+                    sport: receiptData.student?.sport,
+                    programme: "Special Training Programme",
+                  }}
+                  logoUrl="/lips-logo.png"
+                  signatureUrl="/signature.png"
+                />
               </div>
-
-              {/* Student & Payment Summary Grid */}
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Student Athlete</span>
-                  <p className="font-bold text-slate-900">{receiptData.student?.name}</p>
-                  <p className="text-[11px] text-slate-500">{receiptData.student?.student_id} · {receiptData.student?.sport}</p>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Billing Period</span>
-                  <p className="font-bold text-slate-900">{receiptData.billing_month}</p>
-                  <p className="text-[11px] text-slate-500 uppercase">{receiptData.payment_method}</p>
-                </div>
-              </div>
-
-              {/* Financial Breakdown Table */}
-              <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 space-y-2 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>Monthly Charge Amount:</span>
-                  <span className="font-mono font-bold text-slate-900">₹{receiptData.charge_amount.toLocaleString("en-IN")}</span>
-                </div>
-                <div className="flex justify-between text-emerald-700 font-bold border-t border-slate-200/60 pt-2">
-                  <span>Actual Amount Received:</span>
-                  <span className="font-mono text-sm text-emerald-700">₹{receiptData.amount_received.toLocaleString("en-IN")}</span>
-                </div>
-                {receiptData.excess > 0 && (
-                  <div className="flex justify-between text-blue-700 font-medium pt-1">
-                    <span>Excess Received (Preserved):</span>
-                    <span className="font-mono font-bold">₹{receiptData.excess.toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-                {receiptData.outstanding > 0 && (
-                  <div className="flex justify-between text-amber-700 font-medium pt-1">
-                    <span>Remaining Balance Due:</span>
-                    <span className="font-mono font-bold">₹{receiptData.outstanding.toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-              </div>
-
-              {receiptData.notes && (
-                <div className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                  <span className="font-semibold text-slate-700">Notes:</span> {receiptData.notes}
-                </div>
-              )}
             </div>
 
             {/* Receipt Modal Actions */}
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="no-print flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={handlePrint}
@@ -374,7 +350,7 @@ export default function RecordPaymentDialog({
                   <input
                     type="number"
                     min="1"
-                    step="50"
+                    step="1"
                     required
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}

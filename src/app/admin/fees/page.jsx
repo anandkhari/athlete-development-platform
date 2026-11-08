@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import RecordPaymentDialog from "@/components/admin/fees/RecordPaymentDialog";
+import ReceiptTemplate, { printReceipt } from "@/components/admin/fees/ReceiptTemplate";
 
 const SPORTS = [
   { value: "all", label: "All Sports" },
@@ -91,6 +92,7 @@ export default function FeesManagementPage() {
   // Modal 5: Payment History / Receipt Viewer
   const [historyTargetStudent, setHistoryTargetStudent] = useState(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [viewingReceipt, setViewingReceipt] = useState(null);
 
   // 2. Data Fetching
   const loadFeeData = useCallback(async (isSilent = false) => {
@@ -1189,10 +1191,26 @@ export default function FeesManagementPage() {
                         Date: {p.received_on} {p.reference_number ? `· Ref: ${p.reference_number}` : ""}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <span className="font-mono text-sm font-black text-emerald-700 block">
-                        ₹{Number(p.amount).toLocaleString("en-IN")}
-                      </span>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <span className="font-mono text-sm font-black text-emerald-700 block">
+                          ₹{Number(p.amount).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewingReceipt({
+                            payment: p,
+                            student: historyTargetStudent,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs transition-colors cursor-pointer border border-emerald-200"
+                        title="View and print official receipt"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print</span>
+                      </button>
                     </div>
                   </div>
                 ))
@@ -1207,6 +1225,84 @@ export default function FeesManagementPage() {
               <button
                 onClick={() => setIsHistoryModalOpen(false)}
                 className="px-5 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 6: Official Receipt Viewer Modal */}
+      {viewingReceipt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setViewingReceipt(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[94vh] overflow-y-auto flex flex-col p-4 sm:p-6 space-y-4 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="no-print flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Official Fee Receipt</h3>
+                  <p className="text-xs text-slate-500 font-medium">Standard A4 printable receipt</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => printReceipt("lips-official-receipt-print")}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-sm cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print Receipt</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingReceipt(null)}
+                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto bg-slate-100/80 p-3 sm:p-6 rounded-2xl flex justify-center border border-slate-200/80">
+              <div className="shadow-xl bg-white border border-slate-200">
+                <ReceiptTemplate
+                  student={{
+                    studentName: viewingReceipt.student?.name,
+                    className: viewingReceipt.student?.grade_class,
+                    sport: viewingReceipt.student?.primary_sport || viewingReceipt.student?.sport_label,
+                    programme: viewingReceipt.student?.program || "Special Training Programme",
+                  }}
+                  receiptNumber={viewingReceipt.payment?.receipt_number || "LIPS-RCP-ON-FILE"}
+                  admissionFee={0}
+                  payment={{
+                    paymentStatus: "Paid",
+                    paymentDate: viewingReceipt.payment?.received_on || viewingReceipt.payment?.payment_date,
+                    monthlyFee: viewingReceipt.student?.charge_amount || viewingReceipt.payment?.amount,
+                    amountPaid: viewingReceipt.payment?.amount,
+                    balanceDue: 0,
+                    sport: viewingReceipt.student?.primary_sport || viewingReceipt.student?.sport_label,
+                    programme: "Special Training Programme",
+                  }}
+                  logoUrl="/lips-logo.png"
+                  signatureUrl="/signature.png"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setViewingReceipt(null)}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Close
               </button>
