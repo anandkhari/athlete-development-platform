@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
   Receipt,
   Search,
@@ -48,26 +49,143 @@ const PAYMENT_STATUSES = [
   { value: "unbilled", label: "Unbilled" },
 ];
 
-export default function FeesManagementPage() {
-  const getDefaultMonth = () => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    return `${y}-${m}`;
-  };
+// Helper: current default YYYY-MM
+function getDefaultMonth() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
 
-  // 1. Core State
-  const [selectedMonth, setSelectedMonth] = useState(getDefaultMonth());
-  const [data, setData] = useState(null);
+// In-Memory SWR Cache for fee ledger data (instant navigation back from profile)
+const feeLedgerCache = new Map();
+
+// Helper for safe JSON response parsing (prevents HTML SyntaxError)
+async function parseResponseJson(res, defaultErrorMessage = "Request failed") {
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    try {
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || json.message || `${defaultErrorMessage} (${res.status})`);
+      }
+      return json;
+    } catch (e) {
+      if (!res.ok) throw e;
+      throw new Error(`Failed to parse response JSON: ${e.message}`);
+    }
+  }
+
+  // Non-JSON response (e.g. HTML 500 error, auth redirect)
+  const text = await res.text();
+  console.warn("Non-JSON API response:", res.status, text.slice(0, 150));
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Authentication required. Please refresh or sign in again.");
+  }
+  if (!res.ok) {
+    throw new Error(`${defaultErrorMessage} (HTTP ${res.status})`);
+  }
+  throw new Error("Server returned an unexpected non-JSON response.");
+}
+
+function FeesManagementContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // Read initial query values from URL
+  const urlMonth = searchParams.get("month");
+  const urlSport = searchParams.get("sport");
+  const urlStatus = searchParams.get("status");
+  const urlQ = searchParams.get("q");
+
+  const initialMonth = urlMonth || getDefaultMonth();
+  const initialSport = urlSport && SPORTS.some((s) => s.value === urlSport) ? urlSport : "all";
+  const initialStatus = urlStatus && PAYMENT_STATUSES.some((s) => s.value === urlStatus) ? urlStatus : "all";
+  const initialQ = urlQ || "";
+
+  // 1. Core State (seeded from SWR cache if previously loaded)
+  const [selectedMonth, setSelectedMonth] = useState(initialMonth);
+  const [data, setData] = useState(() => feeLedgerCache.get(initialMonth) || null);
   const [standardFees, setStandardFees] = useState({});
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!feeLedgerCache.has(initialMonth));
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [notification, setNotification] = useState(null);
 
   // Filters for Section C
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSportFilter, setSelectedSportFilter] = useState("all");
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState(initialQ);
+  const [selectedSportFilter, setSelectedSportFilter] = useState(initialSport);
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState(initialStatus);
+
+  // Synchronize state changes to URL search params (?month=...&sport=...&status=...&q=...)
+  useEffect(() => {
+    const currentParams = new URLSearchParams(searchParams ? searchParams.toString() : "");
+    let changed = false;
+
+    // Month
+    const effectiveDefault = getDefaultMonth();
+    if (selectedMonth && selectedMonth !== effectiveDefault) {
+      if (currentParams.get("month") !== selectedMonth) {
+        currentParams.set("month", selectedMonth);
+        changed = true;
+      }
+    } else if (currentParams.has("month")) {
+      currentParams.delete("month");
+      changed = true;
+    }
+
+    // Sport
+    if (selectedSportFilter && selectedSportFilter !== "all") {
+      if (currentParams.get("sport") !== selectedSportFilter) {
+        currentParams.set("sport", selectedSportFilter);
+        changed = true;
+      }
+    } else if (currentParams.has("sport")) {
+      currentParams.delete("sport");
+      changed = true;
+    }
+
+    // Status
+    if (selectedStatusFilter && selectedStatusFilter !== "all") {
+      if (currentParams.get("status") !== selectedStatusFilter) {
+        currentParams.set("status", selectedStatusFilter);
+        changed = true;
+      }
+    } else if (currentParams.has("status")) {
+      currentParams.delete("status");
+      changed = true;
+    }
+
+    // Search query
+    const trimmedQuery = searchQuery.trim();
+    if (trimmedQuery) {
+      if (currentParams.get("q") !== trimmedQuery) {
+        currentParams.set("q", trimmedQuery);
+        changed = true;
+      }
+    } else if (currentParams.has("q")) {
+      currentParams.delete("q");
+      changed = true;
+    }
+
+    if (changed) {
+      const qs = currentParams.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [selectedMonth, selectedSportFilter, selectedStatusFilter, searchQuery, pathname, router, searchParams]);
+
+  // Synchronize URL search params to local state when navigating Back/Forward
+  useEffect(() => {
+    const m = searchParams.get("month") || getDefaultMonth();
+    const sp = searchParams.get("sport") || "all";
+    const st = searchParams.get("status") || "all";
+    const q = searchParams.get("q") || "";
+
+    setSelectedMonth((prev) => (prev !== m ? m : prev));
+    setSelectedSportFilter((prev) => (prev !== sp ? sp : prev));
+    setSelectedStatusFilter((prev) => (prev !== st ? st : prev));
+    setSearchQuery((prev) => (prev !== q ? q : prev));
+  }, [searchParams]);
 
   // Modals State
   // Modal 1: Edit Standard Fee (Section A)
@@ -94,10 +212,18 @@ export default function FeesManagementPage() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [viewingReceipt, setViewingReceipt] = useState(null);
 
-  // 2. Data Fetching
-  const loadFeeData = useCallback(async (isSilent = false) => {
-    if (!isSilent) setIsLoading(true);
-    else setIsRefreshing(true);
+  // 2. Data Fetching with SWR (Stale-While-Revalidate) & Safe Error Handling
+  const loadFeeData = useCallback(async (isSilent = false, forceReload = false) => {
+    const cached = feeLedgerCache.get(selectedMonth);
+    if (cached && !forceReload) {
+      setData(cached);
+      setIsLoading(false);
+      setIsRefreshing(true);
+    } else if (!isSilent) {
+      setIsLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
 
     try {
       const [feesRes, standardRes] = await Promise.all([
@@ -107,18 +233,17 @@ export default function FeesManagementPage() {
         fetch("/api/admin/fees", { cache: "no-store" }),
       ]);
 
-      if (feesRes.ok) {
-        const json = await feesRes.json();
-        setData(json);
-      } else {
-        const err = await feesRes.json();
-        throw new Error(err.error || "Failed to load fee records.");
-      }
+      const feesJson = await parseResponseJson(feesRes, "Failed to load fee records");
+      setData(feesJson);
+      feeLedgerCache.set(selectedMonth, feesJson);
 
       if (standardRes.ok) {
-        const sJson = await standardRes.json();
-        if (sJson.standard_fees) {
-          setStandardFees(sJson.standard_fees);
+        const stdContentType = standardRes.headers.get("content-type") || "";
+        if (stdContentType.includes("application/json")) {
+          const sJson = await standardRes.json();
+          if (sJson.standard_fees) {
+            setStandardFees(sJson.standard_fees);
+          }
         }
       }
     } catch (err) {
@@ -205,17 +330,15 @@ export default function FeesManagementPage() {
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Failed to update standard fee.");
-      }
+      await parseResponseJson(res, "Failed to update standard fee");
 
       setNotification({
         type: "success",
         message: `Standard monthly fee for ${editingStandardFee.label} updated to ₹${numAmount.toLocaleString("en-IN")}. Changes will apply to future monthly charge generations.`,
       });
       setEditingStandardFee(null);
-      loadFeeData(true);
+      feeLedgerCache.delete(selectedMonth);
+      loadFeeData(true, true);
     } catch (err) {
       setNotification({ type: "error", message: err.message || "Failed to update standard fee." });
     } finally {
@@ -236,17 +359,15 @@ export default function FeesManagementPage() {
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Failed to generate monthly charges.");
-      }
+      const json = await parseResponseJson(res, "Failed to generate monthly charges");
 
       setNotification({
         type: "success",
         message: json.message || `Monthly charges successfully created for ${monthLabel}.`,
       });
       setIsGenerateModalOpen(false);
-      loadFeeData(true);
+      feeLedgerCache.delete(selectedMonth);
+      loadFeeData(true, true);
     } catch (err) {
       setNotification({ type: "error", message: err.message || "Failed to generate monthly charges." });
     } finally {
@@ -283,17 +404,15 @@ export default function FeesManagementPage() {
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Failed to adjust individual fee.");
-      }
+      await parseResponseJson(res, "Failed to adjust individual fee");
 
       setNotification({
         type: "success",
         message: `Monthly charge for ${editingChargeStudent.name} set to ₹${numAmount.toLocaleString("en-IN")} for ${monthLabel}.`,
       });
       setEditingChargeStudent(null);
-      loadFeeData(true);
+      feeLedgerCache.delete(selectedMonth);
+      loadFeeData(true, true);
     } catch (err) {
       setNotification({ type: "error", message: err.message || "Failed to adjust fee." });
     } finally {
@@ -312,7 +431,8 @@ export default function FeesManagementPage() {
       type: "success",
       message: result?.message || "Payment recorded successfully.",
     });
-    loadFeeData(true);
+    feeLedgerCache.delete(selectedMonth);
+    loadFeeData(true, true);
   };
 
   // 7. Actions: History & Receipt Viewer
@@ -397,7 +517,7 @@ export default function FeesManagementPage() {
 
               <button
                 type="button"
-                onClick={() => loadFeeData(true)}
+                onClick={() => loadFeeData(true, true)}
                 disabled={isRefreshing || isLoading}
                 className="p-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
                 title="Refresh fee data"
@@ -1311,5 +1431,22 @@ export default function FeesManagementPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function FeesManagementPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-8 h-8 animate-spin text-[#1b74e4]" />
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Loading Fee Ledger...</p>
+          </div>
+        </div>
+      }
+    >
+      <FeesManagementContent />
+    </Suspense>
   );
 }

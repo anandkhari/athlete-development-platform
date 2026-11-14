@@ -1,696 +1,489 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import {
-  Activity,
-  Zap,
-  Target,
-  Award,
-  Users,
-  Calendar,
-  CheckCircle2,
-  ArrowRight,
-  Shield,
-  Star,
-  Menu,
-  X,
-  Sparkles,
-  BarChart3,
-  UserCheck,
-  Flame,
-  ChevronRight,
-  Disc,
-  CornerUpRight,
-  Lock,
-  Layers,
-  GraduationCap,
-  Building2,
-} from "lucide-react";
-import TechnicalRadarChart from "@/components/TechnicalRadarChart";
-import { Show, UserButton } from "@clerk/nextjs";
+import { ArrowRight, User, BarChart3, Trophy } from "lucide-react";
+import AthleteNavbar from "@/components/athletes/AthleteNavbar";
+import AthleteFooter from "@/components/athletes/AthleteFooter";
+import AthleteFifaCard from "@/components/athletes/AthleteFifaCard";
 
 export default function LandingPage() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [featuredAthletes, setFeaturedAthletes] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  // Demo radar data for hero graphic preview
-  const heroRadarData = [
-    { skill: "Drive & Control", value: 88 },
-    { skill: "Receive Ball", value: 92 },
-    { skill: "Pass Accuracy", value: 85 },
-    { skill: "Shooting", value: 78 },
-    { skill: "Header", value: 65 },
-    { skill: "Tackle Success", value: 82 },
-    { skill: "Right Foot", value: 90 },
-    { skill: "Left Foot", value: 72 },
+  useEffect(() => {
+    async function loadFeatured() {
+      try {
+        const res = await fetch("/api/athletes?limit=6");
+        if (res.ok) {
+          const json = await res.json();
+          setFeaturedAthletes(json.athletes || []);
+        }
+      } catch (err) {
+        console.error("Failed to load featured athletes:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadFeatured();
+  }, []);
+
+  const sportsShowcase = [
+    {
+      sport: "football",
+      title: "Football",
+      athletesCount: "42 Athletes",
+      iconSvg: "⚽",
+      imageUrl:
+        "https://images.unsplash.com/photo-1769348193442-6d3b1655266d?auto=format&fit=crop&q=80&w=600",
+    },
+    {
+      sport: "swimming",
+      title: "Swimming",
+      athletesCount: "18 Athletes",
+      iconSvg: "🏊",
+      imageUrl:
+        "https://images.unsplash.com/photo-1530549387789-4c1017266635?auto=format&fit=crop&q=80&w=600",
+    },
+    {
+      sport: "khokho",
+      title: "Kho Kho",
+      athletesCount: "16 Athletes",
+      iconSvg: "🏃",
+      imageUrl:
+        "https://assamtribune.com/h-upload/2023/03/21/1482058-img-20230321-wa0073.jpg",
+    },
+    {
+      sport: "badminton",
+      title: "Badminton",
+      athletesCount: "14 Athletes",
+      iconSvg: "🏸",
+      imageUrl:
+        "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&q=80&w=600",
+    },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 font-sans selection:bg-emerald-500 selection:text-white flex flex-col">
-      {/* 1. HEADER / NAVIGATION */}
-      <header className="sticky top-0 z-50 bg-slate-900/90 backdrop-blur-md border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-              <Activity className="w-6 h-6 text-slate-950 stroke-[2.5]" />
-            </div>
-            <div>
-              <span className="text-xl font-black tracking-tight text-white flex items-center gap-1.5">
-                LIPS <span className="text-emerald-400 font-medium text-sm px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">TRACKER</span>
-              </span>
-              <p className="text-[10px] text-slate-400 font-medium tracking-wider uppercase">Youth Football Analytics</p>
-            </div>
-          </Link>
-
-          {/* Desktop Nav Links */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-300">
-            <a href="#features" className="hover:text-emerald-400 transition-colors">Features</a>
-            <a href="#portals" className="hover:text-emerald-400 transition-colors">Role Portals</a>
-            <a href="#testimonials" className="hover:text-emerald-400 transition-colors">Testimonials</a>
-            <a href="#about" className="hover:text-emerald-400 transition-colors">About System</a>
-          </nav>
-
-          {/* Action CTAs */}
-          <div className="hidden md:flex items-center gap-3">
-            <Show when="signed-out">
-              <Link
-                href="/sign-in"
-                className="text-sm font-semibold text-slate-300 hover:text-white px-4 py-2.5 rounded-xl transition-colors flex items-center gap-1.5"
-              >
-                <Lock className="w-4 h-4 text-emerald-400" />
-                Sign In
-              </Link>
-
-              <Link
-                href="/sign-up"
-                className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold px-5 py-2.5 rounded-xl transition-all shadow-md shadow-emerald-500/20 hover:shadow-emerald-500/40 flex items-center gap-2"
-              >
-                <Sparkles className="w-4 h-4" />
-                Get Started
-              </Link>
-            </Show>
-
-            <Show when="signed-in">
-              <Link
-                href="/admin"
-                className="text-sm font-semibold text-slate-300 hover:text-white px-4 py-2.5 rounded-xl transition-colors flex items-center gap-1.5"
-              >
-                <Building2 className="w-4 h-4 text-emerald-400" />
-                Dashboard
-              </Link>
-              <UserButton afterSignOutUrl="/" />
-            </Show>
-          </div>
-
-          {/* Mobile Menu Toggle Button */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 focus:outline-none"
-            aria-label="Toggle menu"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
-        </div>
-
-        {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="md:hidden bg-slate-900 border-b border-slate-800 px-4 pt-2 pb-6 space-y-3">
-            <a
-              href="#features"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-base font-semibold text-slate-300 hover:text-white hover:bg-slate-800"
-            >
-              Features
-            </a>
-            <a
-              href="#portals"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-base font-semibold text-slate-300 hover:text-white hover:bg-slate-800"
-            >
-              Role Portals
-            </a>
-            <a
-              href="#testimonials"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-base font-semibold text-slate-300 hover:text-white hover:bg-slate-800"
-            >
-              Testimonials
-            </a>
-            <div className="pt-4 border-t border-slate-800 space-y-2">
-              <Show when="signed-out">
-                <Link
-                  href="/sign-up"
-                  className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl flex items-center justify-center gap-2 text-sm"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  Get Started
-                </Link>
-                <Link
-                  href="/sign-in"
-                  className="w-full bg-slate-800 hover:bg-slate-700 text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2 text-sm"
-                >
-                  <Lock className="w-4 h-4 text-emerald-400" />
-                  Sign In
-                </Link>
-              </Show>
-
-              <Show when="signed-in">
-                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-800/80">
-                  <span className="text-xs font-semibold text-slate-300">My Account</span>
-                  <UserButton afterSignOutUrl="/" />
-                </div>
-                <Link
-                  href="/admin"
-                  className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl flex items-center justify-center gap-2 text-sm"
-                >
-                  <Building2 className="w-4 h-4" />
-                  Admin Dashboard
-                </Link>
-              </Show>
-
-              <Link
-                href="/coach"
-                className="w-full bg-slate-800/60 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs"
-              >
-                Coach Hub Demo
-              </Link>
-            </div>
-          </div>
-        )}
-      </header>
+    <div className="min-h-screen bg-[#061523] text-slate-100 font-sans selection:bg-[#05b292] selection:text-slate-950 flex flex-col">
+      {/* 1. Header Navbar with New LIPS Brandmark */}
+      <AthleteNavbar />
 
       <main className="flex-1">
         {/* 2. HERO SECTION */}
-        <section className="relative overflow-hidden pt-12 pb-24 lg:pt-20 lg:pb-32 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
-          {/* Subtle background glow graphics */}
-          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-500/10 rounded-full blur-[140px] pointer-events-none"></div>
-          <div className="absolute top-1/3 right-10 w-[400px] h-[400px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none"></div>
+        <section className="relative isolate min-h-[560px] md:min-h-[600px] lg:min-h-[640px] flex items-center overflow-hidden bg-[#061523] border-b border-slate-800">
+          {/* Athlete imagery & brand shapes container */}
+          <div className="absolute right-0 top-0 bottom-0 w-full sm:w-[65%] lg:w-[58%] pointer-events-none overflow-hidden">
+            {/* Yellow brand circle behind athletes */}
+            <div className="absolute top-[8%] right-[16%] w-48 h-48 md:w-60 md:h-60 lg:w-72 lg:h-72 rounded-full bg-[#ffca28] opacity-95 z-0" />
+
+            {/* Teal brand circle */}
+            <div className="absolute -bottom-16 left-[5%] md:left-[8%] w-48 h-48 md:w-64 md:h-64 lg:w-72 lg:h-72 rounded-full bg-[#05bfa5] opacity-95 z-0" />
+
+            {/* Athlete photograph - high clarity, unobstructed focus */}
+            <img
+              src="/hero-athletes.jpg"
+              alt="Little India Public School young athletes training"
+              className="absolute inset-0 w-full h-full object-cover object-[center_20%] z-[1]"
+            />
+
+            {/* Left-edge smooth fade into dark navy text section: ONLY on the left boundary! */}
+            <div className="hidden sm:block absolute inset-y-0 left-0 w-32 md:w-48 lg:w-64 bg-gradient-to-r from-[#061523] via-[#061523]/70 to-transparent z-[2]" />
+
+            {/* Mobile overlay: soft gradient so text is readable over image */}
+            <div className="sm:hidden absolute inset-0 bg-gradient-to-t from-[#061523] via-[#061523]/80 to-[#061523]/40 z-[2]" />
+
+            {/* Top edge soft blend */}
+            <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#061523]/60 to-transparent z-[2]" />
+
+            {/* Bottom edge soft blend */}
+            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#061523]/60 to-transparent z-[2]" />
+
+            {/* Red geometric triangle in top right */}
+            <div
+              className="absolute top-0 right-0 w-24 h-24 sm:w-32 sm:h-32 lg:w-40 lg:h-40 bg-[#ef3340] z-[3]"
+              style={{
+                clipPath: "polygon(100% 0, 0 0, 100% 100%)",
+              }}
+            />
+          </div>
+
+          {/* Hero content */}
+          <div className="relative z-10 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-16 md:py-10 lg:py-12">
+            <div className="max-w-[490px] space-y-3 sm:space-y-4">
+              {/* Eyebrow */}
+              <div className="inline-flex items-center gap-2">
+                <span className="w-3.5 h-1 bg-[#05bfa5] rounded-full" />
+
+                <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-white">
+                  Little India Public School – Sports
+                </span>
+              </div>
+
+              {/* Main heading */}
+              <h1
+                className="
+        text-[2.15rem]
+        sm:text-4xl
+        lg:text-[3.35rem]
+        font-black
+        tracking-tight
+        text-white
+        leading-[1.02]
+      "
+              >
+                Every athlete has a story.
+                <span className="block">Every talent deserves</span>
+                <span className="block text-[#ffca28]">to be seen.</span>
+              </h1>
+
+              {/* Description */}
+              <p
+                className="
+        max-w-[450px]
+        text-xs sm:text-[13px]
+        text-slate-200
+        font-normal
+        leading-[1.45]
+      "
+              >
+                Discover the young sporting talents of Little India Public
+                School. Explore their profiles, celebrate their achievements and
+                get to know the students behind every sporting journey.
+              </p>
+
+              {/* Buttons */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link
+                  href="/athletes"
+                  className="
+            inline-flex items-center gap-2
+            px-4 sm:px-5 py-2.5
+            rounded-[10px]
+            bg-[#05bfa5]
+            hover:bg-[#00d0b3]
+            text-[#061523]
+            text-xs sm:text-[13px]
+            font-extrabold
+            shadow-lg shadow-[#05bfa5]/20
+            transition-all duration-200
+            hover:-translate-y-0.5
+            active:scale-95
+          "
+                >
+                  Discover Our Athletes
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+
+                <a
+                  href="#sports"
+                  className="
+            inline-flex items-center gap-2
+            px-4 sm:px-5 py-2.5
+            rounded-[10px]
+            border border-white/80
+            text-white
+            text-xs sm:text-[13px]
+            font-bold
+            hover:bg-white hover:text-[#061523]
+            transition-all duration-200
+          "
+                >
+                  Explore Sports
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. "OUR BELIEF" SECTION */}
+        <section
+          id="about"
+          className="relative py-20 sm:py-24 bg-white text-slate-900 overflow-hidden border-b border-slate-200"
+        >
+          {/* Top-Right Yellow/Amber Geometric Triangle */}
+          <div
+            className="pointer-events-none absolute top-0 right-0 w-32 h-32 sm:w-44 sm:h-44 bg-[#f1b719]"
+            style={{ clipPath: "polygon(100% 0, 0 0, 100% 100%)" }}
+          />
 
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
-              
-              {/* Left Column: Headline & Action Buttons */}
-              <div className="lg:col-span-7 space-y-8 text-center lg:text-left">
-                
-                {/* Badge */}
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold tracking-wide uppercase">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Next-Gen Youth Football Performance Platform
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+              {/* Left Column: Coach & Athletes Photography */}
+              <div className="lg:col-span-6 relative">
+                <div className="relative rounded-3xl overflow-hidden border border-slate-200 shadow-xl aspect-[4/3] group">
+                  <img
+                    src="/FootballCoach.png"
+                    alt="LIPS Coach with Athletes"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
+                </div>
+              </div>
+
+              {/* Right Column: Narrative */}
+              <div className="lg:col-span-6 space-y-5">
+                <div className="inline-flex items-center gap-2">
+                  <span className="w-3.5 h-0.5 bg-[#05b292] rounded-full" />
+                  <span className="text-xs font-black uppercase tracking-widest text-[#05b292]">
+                    Our Belief
+                  </span>
                 </div>
 
-                {/* Headline */}
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.1]">
-                  Transform Youth Football Development with{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400">
-                    Real-Time Analytics
-                  </span>
-                </h1>
+                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-slate-950 leading-tight">
+                  Beyond the classroom, a world of potential.
+                </h2>
 
-                {/* Subheadline */}
-                <p className="text-lg sm:text-xl text-slate-300 font-normal leading-relaxed max-w-2xl mx-auto lg:mx-0">
-                  Empowering academies, coaches, and parents with 10-skill quantitative radar maps, rapid pitch-side session logging, and streak-based attendance tracking.
+                <p className="text-base sm:text-lg text-slate-600 leading-relaxed font-normal">
+                  At Little India Public School, we believe education extends
+                  beyond the classroom. Sports teach discipline, teamwork,
+                  confidence and resilience. Every student has a unique sporting
+                  journey, and we believe that journey deserves to be
+                  recognised.
                 </p>
 
-                {/* CTA Buttons */}
-                <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
-                  <Show when="signed-out">
-                    <Link
-                      href="/sign-up"
-                      className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-8 py-4 rounded-xl text-base transition-all shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 hover:-translate-y-0.5 flex items-center justify-center gap-2"
-                    >
-                      <Sparkles className="w-5 h-5" />
-                      Get Started Free
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
-
-                    <Link
-                      href="/sign-in"
-                      className="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-white font-bold px-8 py-4 rounded-xl text-base border border-slate-700 transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2"
-                    >
-                      <Lock className="w-5 h-5 text-emerald-400" />
-                      Sign In
-                    </Link>
-                  </Show>
-
-                  <Show when="signed-in">
-                    <Link
-                      href="/admin"
-                      className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-8 py-4 rounded-xl text-base transition-all shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 hover:-translate-y-0.5 flex items-center justify-center gap-2"
-                    >
-                      <Building2 className="w-5 h-5" />
-                      Open Admin Dashboard
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
-                  </Show>
-
+                <div className="pt-2">
                   <Link
-                    href="/coach"
-                    className="w-full sm:w-auto text-slate-400 hover:text-white font-semibold px-5 py-4 rounded-xl text-sm transition-colors flex items-center justify-center gap-1.5"
+                    href="/athletes"
+                    className="inline-flex items-center gap-2 text-sm font-bold text-[#05b292] hover:text-[#00c49f] transition-colors group"
                   >
-                    Coach Hub Demo
-                    <ChevronRight className="w-4 h-4" />
+                    <span>View all student athletes</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </Link>
                 </div>
-
-                {/* Social Proof Mini Bar */}
-                <div className="pt-6 border-t border-slate-800/80 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-slate-400 text-xs font-semibold">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    10-Point Skill Standard
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    Rapid Pitch-side Logging
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    Parent Transparency
-                  </div>
-                </div>
               </div>
-
-              {/* Right Column: Dynamic Interactive UI Mockup */}
-              <div className="lg:col-span-5">
-                <div className="relative mx-auto max-w-md lg:max-w-none">
-                  {/* Card Container */}
-                  <div className="bg-slate-800/90 border border-slate-700 rounded-3xl p-6 shadow-2xl backdrop-blur-xl relative z-10 space-y-6">
-                    {/* Mock Header */}
-                    <div className="flex items-center justify-between border-b border-slate-700/80 pb-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center font-bold text-emerald-400">
-                          #10
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-white text-base">Arjun Menon</h3>
-                          <p className="text-xs text-slate-400">Midfielder • U-14 Academy Roster</p>
-                        </div>
-                      </div>
-                      <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-bold flex items-center gap-1">
-                        <Flame className="w-3.5 h-3.5 text-orange-400 fill-orange-400" />
-                        8 Streak
-                      </span>
-                    </div>
-
-                    {/* Radar Chart Component embedded */}
-                    <div className="bg-slate-900/80 rounded-2xl p-4 border border-slate-700/60">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold uppercase text-slate-400 tracking-wider flex items-center gap-1.5">
-                          <Zap className="w-3.5 h-3.5 text-emerald-400" />
-                          10-Skill Technical Radar
-                        </span>
-                        <span className="text-xs text-emerald-400 font-bold">Overall: 84%</span>
-                      </div>
-                      <TechnicalRadarChart radarData={heroRadarData} />
-                    </div>
-
-                    {/* Metric Quick Pills */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
-                        <span className="text-[11px] font-semibold text-slate-400 block">Attendance Rate</span>
-                        <span className="text-xl font-extrabold text-emerald-400">94%</span>
-                        <span className="text-[10px] text-slate-500 block">16/17 Sessions</span>
-                      </div>
-                      <div className="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
-                        <span className="text-[11px] font-semibold text-slate-400 block">Top Competency</span>
-                        <span className="text-xl font-extrabold text-cyan-400">Receive Ball</span>
-                        <span className="text-[10px] text-slate-500 block">92% Rating Score</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Decorative glowing backdrops */}
-                  <div className="absolute -inset-1.5 bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-3xl blur-xl opacity-20 -z-10"></div>
-                </div>
-              </div>
-
             </div>
           </div>
         </section>
 
-        {/* 3. KEY STATS BANNER */}
-        <section className="bg-slate-950 border-y border-slate-800 py-12">
+        {/* 4. "MEET OUR YOUNG ATHLETES" SHOWCASE (MULTI-COLOURED CARDS) */}
+        <section className="py-20 sm:py-24 bg-[#04121d] border-b border-slate-800 relative overflow-hidden">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            {/* Header Row */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2">
+                  <span className="w-3.5 h-0.5 bg-[#05b292] rounded-full" />
+                  <span className="text-xs font-black uppercase tracking-widest text-[#05b292]">
+                    Meet Our Young Athletes
+                  </span>
+                </div>
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                  Meet our young athletes
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-xl">
+                  Get to know the students representing Little India Public
+                  School across different sports.
+                </p>
+              </div>
+
+              <Link
+                href="/athletes"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-slate-700 hover:border-[#05b292] bg-[#071d2b]/80 text-slate-200 hover:text-white text-xs font-bold transition-all shadow-sm w-fit"
+              >
+                <span>Explore All Athletes</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#05b292]" />
+              </Link>
+            </div>
+
+            {/* 6 Multi-Coloured Cards Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-5">
+              {featuredAthletes.map((athlete, idx) => (
+                <AthleteFifaCard
+                  key={athlete.id || idx}
+                  athlete={athlete}
+                  className="w-full"
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 5. "DIFFERENT SPORTS, ONE COMMUNITY" */}
+        <section
+          id="sports"
+          className="py-20 sm:py-24 bg-white text-slate-900 border-b border-slate-200"
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-              <div className="space-y-1">
-                <p className="text-3xl sm:text-4xl font-black text-white tracking-tight">1,000+</p>
-                <p className="text-xs sm:text-sm font-medium text-slate-400">Teams & Academies</p>
-              </div>
-              <div className="space-y-1">
-                <p className="text-3xl sm:text-4xl font-black text-emerald-400 tracking-tight">50,000+</p>
-                <p className="text-xs sm:text-sm font-medium text-slate-400">Sessions Logged</p>
-              </div>
-              <div className="space-y-1">
-                <p className="text-3xl sm:text-4xl font-black text-cyan-400 tracking-tight">98%</p>
-                <p className="text-xs sm:text-sm font-medium text-slate-400">Parent Satisfaction</p>
-              </div>
-              <div className="space-y-1">
-                <p className="text-3xl sm:text-4xl font-black text-amber-400 tracking-tight">10-Skill</p>
-                <p className="text-xs sm:text-sm font-medium text-slate-400">Quantitative Standard</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 4. THREE CORE FEATURE SECTIONS */}
-        <section id="features" className="py-24 bg-slate-900">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-            
-            {/* Feature Header */}
-            <div className="text-center max-w-3xl mx-auto space-y-4">
-              <span className="text-xs font-bold uppercase tracking-widest text-emerald-400 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                End-to-End Capabilities
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                Designed for the Pitch, Built for Growth
-              </h2>
-              <p className="text-slate-400 text-base sm:text-lg">
-                Solving the friction between on-field training evaluation, student athletic development, and parent progress updates.
-              </p>
-            </div>
-
-            {/* 3 Feature Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              
-              {/* Feature 1: Coach Input */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-3xl p-8 space-y-6 hover:border-emerald-500/50 transition-all hover:-translate-y-1 flex flex-col justify-between">
-                <div className="space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                    <UserCheck className="w-7 h-7" />
-                  </div>
-                  <h3 className="text-2xl font-extrabold text-white tracking-tight">Rapid Coach Pitch-side Input</h3>
-                  <p className="text-slate-300 text-sm leading-relaxed">
-                    Mark attendance in one tap, rate 10 quantitative technical skills, and log qualitative coordinative capacities on mobile without disrupting practice.
-                  </p>
-                  <ul className="space-y-2.5 pt-2 text-xs font-medium text-slate-400">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      1-Tap Roster Attendance Marking
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      10-Skill Quantitative Competency Sliders
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      Qualitative Coordinative Ratings (1-5)
-                    </li>
-                  </ul>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              {/* Left Headline */}
+              <div className="lg:col-span-4 space-y-4">
+                <div className="inline-flex items-center gap-2">
+                  <span className="w-3.5 h-0.5 bg-[#05b292] rounded-full" />
+                  <span className="text-xs font-black uppercase tracking-widest text-[#05b292]">
+                    Explore Sports
+                  </span>
                 </div>
-                <Link
-                  href="/coach"
-                  className="inline-flex items-center text-sm font-bold text-emerald-400 hover:text-emerald-300 gap-1 pt-4"
-                >
-                  Explore Coach Portal <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
 
-              {/* Feature 2: Student Progress */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-3xl p-8 space-y-6 hover:border-cyan-500/50 transition-all hover:-translate-y-1 flex flex-col justify-between">
-                <div className="space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
-                    <Target className="w-7 h-7" />
-                  </div>
-                  <h3 className="text-2xl font-extrabold text-white tracking-tight">10-Skill Radar & Streaks</h3>
-                  <p className="text-slate-300 text-sm leading-relaxed">
-                    Students visualize technical proficiency across 10 core metrics, monitor streak achievements, and target focus areas to boost performance.
-                  </p>
-                  <ul className="space-y-2.5 pt-2 text-xs font-medium text-slate-400">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      Interactive 10-Point Skill Polygons
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      Attendance Streak & Record Badges
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      Automatic Strengths & Weaknesses Sorting
-                    </li>
-                  </ul>
-                </div>
-                <Link
-                  href="/player/1"
-                  className="inline-flex items-center text-sm font-bold text-cyan-400 hover:text-cyan-300 gap-1 pt-4"
-                >
-                  View Student View <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-950 leading-tight">
+                  Different sports. Different strengths. One community.
+                </h2>
 
-              {/* Feature 3: Parent Reports */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-3xl p-8 space-y-6 hover:border-amber-500/50 transition-all hover:-translate-y-1 flex flex-col justify-between">
-                <div className="space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-                    <Award className="w-7 h-7" />
-                  </div>
-                  <h3 className="text-2xl font-extrabold text-white tracking-tight">Actionable Parent Reports</h3>
-                  <p className="text-slate-300 text-sm leading-relaxed">
-                    Clear progress metrics, plain-language coach notes, and attendance badges that bridge training sessions to home conversations.
-                  </p>
-                  <ul className="space-y-2.5 pt-2 text-xs font-medium text-slate-400">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                      Transparent Metric Status Badges
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                      Coach Qualitative Feedback & Notes
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                      Printable Progress Certificates
-                    </li>
-                  </ul>
-                </div>
-                <Link
-                  href="/player/1"
-                  className="inline-flex items-center text-sm font-bold text-amber-400 hover:text-amber-300 gap-1 pt-4"
-                >
-                  See Parent View <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-
-            </div>
-          </div>
-        </section>
-
-        {/* 5. ROLE PORTAL GATEWAY SECTION */}
-        <section id="portals" className="py-24 bg-slate-950 border-t border-slate-800">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            <div className="text-center max-w-2xl mx-auto space-y-3">
-              <h2 className="text-3xl font-black text-white tracking-tight">Choose Your Role Portal</h2>
-              <p className="text-slate-400 text-sm">Direct access to live platform interactive views</p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Coach Gateway */}
-              <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 hover:border-emerald-500/40 transition-all space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Coach Access</span>
-                  <UserCheck className="w-5 h-5 text-emerald-400" />
-                </div>
-                <h4 className="text-xl font-bold text-white">Coach Portal</h4>
-                <p className="text-slate-400 text-xs leading-relaxed">
-                  Manage roster sessions, log attendance, evaluate technical skills, and review team statistics.
+                <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
+                  Discover the sports programmes at Little India Public School
+                  and explore the young talents participating in each sport.
                 </p>
-                <Link
-                  href="/coach"
-                  className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl flex items-center justify-center gap-2 text-sm transition-all shadow-md shadow-emerald-500/10"
-                >
-                  Enter Coach Hub
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
               </div>
 
-              {/* Student & Parent Gateway */}
-              <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 hover:border-cyan-500/40 transition-all space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Student & Parent Access</span>
-                  <BarChart3 className="w-5 h-5 text-cyan-400" />
-                </div>
-                <h4 className="text-xl font-bold text-white">Player & Parent View</h4>
-                <p className="text-slate-400 text-xs leading-relaxed">
-                  Inspect 10-skill radar graphs, attendance records, personal streaks, and strength insights.
-                </p>
-                <Link
-                  href="/player/1"
-                  className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 text-sm border border-slate-700 transition-all"
-                >
-                  View Player Profile
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
+              {/* Right: 4 Sport Cards Grid */}
+              <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {sportsShowcase.map((sp) => (
+                  <Link
+                    key={sp.sport}
+                    href={`/athletes?sport=${sp.sport}`}
+                    className="group relative rounded-3xl overflow-hidden aspect-[3/4] border border-slate-200 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between p-4 hover:-translate-y-1"
+                  >
+                    {/* Background photo */}
+                    <div
+                      className="absolute inset-0 bg-cover bg-center group-hover:scale-105 transition-transform duration-500"
+                      style={{ backgroundImage: `url('${sp.imageUrl}')` }}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20" />
 
-              {/* Admin Gateway */}
-              <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 hover:border-slate-600 transition-all space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Management Access</span>
-                  <Shield className="w-5 h-5 text-slate-400" />
-                </div>
-                <h4 className="text-xl font-bold text-white">Admin Dashboard</h4>
-                <p className="text-slate-400 text-xs leading-relaxed">
-                  School overview stats, full player registry, team attendance rates, and academy exports.
-                </p>
-                <Link
-                  href="/admin"
-                  className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl flex items-center justify-center gap-2 text-sm border border-slate-700 transition-all"
-                >
-                  Open Admin Hub
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                    {/* Top Icon */}
+                    <div className="relative z-10 w-9 h-9 rounded-2xl bg-black/50 border border-white/20 backdrop-blur-md flex items-center justify-center text-lg shadow-sm">
+                      {sp.iconSvg}
+                    </div>
+
+                    {/* Bottom Title & Link */}
+                    <div className="relative z-10 flex items-end justify-between">
+                      <div>
+                        <h3 className="text-base font-black text-white group-hover:text-[#05b292] transition-colors">
+                          {sp.title}
+                        </h3>
+                        <p className="text-[11px] font-bold text-slate-300">
+                          {sp.athletesCount}
+                        </p>
+                      </div>
+                      <div className="w-6 h-6 rounded-full bg-white/20 group-hover:bg-[#05b292] group-hover:text-black flex items-center justify-center text-white transition-colors">
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                  </Link>
+                ))}
               </div>
             </div>
           </div>
         </section>
 
-        {/* 6. TESTIMONIALS SECTION */}
-        <section id="testimonials" className="py-24 bg-slate-900 border-t border-slate-800">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-            <div className="text-center max-w-2xl mx-auto space-y-4">
-              <span className="text-xs font-bold uppercase tracking-widest text-emerald-400 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                Trusted Across Academies
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                Loved by Coaches, Athletes & Parents
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {/* Testimonial 1 */}
-              <div className="bg-slate-800/80 p-8 rounded-3xl border border-slate-700/70 space-y-4 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-1 text-amber-400">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-amber-400" />
-                    ))}
-                  </div>
-                  <p className="text-slate-200 text-sm leading-relaxed italic">
-                    &ldquo;LIPS reduced our session logging time from 20 minutes to under 2 minutes. The radar charts have completely transformed how our youth players understand their weaknesses.&rdquo;
-                  </p>
+        {/* 6. "MORE THAN A NAME, MORE THAN A SCORE" (VALUE PILLARS) */}
+        <section className="py-20 sm:py-24 bg-[#f4f7f5] text-slate-900 border-b border-slate-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              {/* Left Column */}
+              <div className="lg:col-span-5 space-y-3">
+                <div className="inline-flex items-center gap-2">
+                  <span className="w-3.5 h-0.5 bg-[#05b292] rounded-full" />
+                  <span className="text-xs font-black uppercase tracking-widest text-[#05b292]">
+                    Every Athlete Has An Identity
+                  </span>
                 </div>
-                <div className="pt-4 border-t border-slate-700/50 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center text-sm">
-                    AM
-                  </div>
-                  <div>
-                    <h5 className="font-bold text-white text-sm">Coach Arjun M.</h5>
-                    <p className="text-xs text-slate-400">Head Coach, Premier Youth Academy</p>
-                  </div>
-                </div>
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-950 leading-tight">
+                  More than a name. More than a score.
+                </h2>
               </div>
 
-              {/* Testimonial 2 */}
-              <div className="bg-slate-800/80 p-8 rounded-3xl border border-slate-700/70 space-y-4 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-1 text-amber-400">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-amber-400" />
-                    ))}
+              {/* Right Column: 3 Feature Cards */}
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-5">
+                {/* Pillar 1 */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-xs hover:border-[#05b292] transition-colors">
+                  <div className="w-10 h-10 rounded-xl bg-[#05b292]/15 text-[#05b292] flex items-center justify-center">
+                    <User className="w-5 h-5 stroke-[2.2]" />
                   </div>
-                  <p className="text-slate-200 text-sm leading-relaxed italic">
-                    &ldquo;Parents love the transparency. Attendance has increased by 18% since introducing the streak tracker badges. Kids are genuinely excited to keep their streak alive!&rdquo;
+                  <h3 className="text-sm font-bold text-slate-950">
+                    Athlete Profiles
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed font-normal">
+                    A digital sporting identity that showcases each student's
+                    sport, strengths and journey.
                   </p>
                 </div>
-                <div className="pt-4 border-t border-slate-700/50 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-cyan-500/20 text-cyan-400 font-bold flex items-center justify-center text-sm">
-                    RS
-                  </div>
-                  <div>
-                    <h5 className="font-bold text-white text-sm">Rohan Sharma</h5>
-                    <p className="text-xs text-slate-400">Academy Director</p>
-                  </div>
-                </div>
-              </div>
 
-              {/* Testimonial 3 */}
-              <div className="bg-slate-800/80 p-8 rounded-3xl border border-slate-700/70 space-y-4 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-1 text-amber-400">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-amber-400" />
-                    ))}
+                {/* Pillar 2 */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-xs hover:border-[#05b292] transition-colors">
+                  <div className="w-10 h-10 rounded-xl bg-[#05b292]/15 text-[#05b292] flex items-center justify-center">
+                    <BarChart3 className="w-5 h-5 stroke-[2.2]" />
                   </div>
-                  <p className="text-slate-200 text-sm leading-relaxed italic">
-                    &ldquo;Finally, I can see my son&apos;s real technical growth instead of guessing. The 10-skill breakdown is super clear and gives us actionable things to practice at home.&rdquo;
+                  <h3 className="text-sm font-bold text-slate-950">
+                    Performance Records
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed font-normal">
+                    Recorded assessments that help track abilities and
+                    development over time.
                   </p>
                 </div>
-                <div className="pt-4 border-t border-slate-700/50 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center text-sm">
-                    VP
+
+                {/* Pillar 3 */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-xs hover:border-[#05b292] transition-colors">
+                  <div className="w-10 h-10 rounded-xl bg-[#05b292]/15 text-[#05b292] flex items-center justify-center">
+                    <Trophy className="w-5 h-5 stroke-[2.2]" />
                   </div>
-                  <div>
-                    <h5 className="font-bold text-white text-sm">Vikram Patel</h5>
-                    <p className="text-xs text-slate-400">Parent of U-14 Midfielder</p>
-                  </div>
+                  <h3 className="text-sm font-bold text-slate-950">
+                    Achievements & Recognition
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed font-normal">
+                    Celebrate milestones, participation and achievements that
+                    make every athlete's journey special.
+                  </p>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 7. BOTTOM CTA HERO */}
-        <section className="py-20 bg-gradient-to-tr from-emerald-950 via-slate-900 to-cyan-950 border-t border-slate-800 text-center relative overflow-hidden">
-          <div className="max-w-4xl mx-auto px-4 space-y-8 relative z-10">
-            <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
-              Ready to Transform Your Sports Management?
-            </h2>
-            <p className="text-slate-300 text-base sm:text-lg max-w-2xl mx-auto">
-              Equip your school or sports academy with automated attendance, longitudinal athletic passports, and real-time radar benchmarking.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
-              <Link
-                href="/signup"
-                className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-8 py-4 rounded-xl text-base transition-all shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2"
-              >
-                <Building2 className="w-5 h-5" />
-                Register Your Institution
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                href="/login"
-                className="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-white font-bold px-8 py-4 rounded-xl text-base border border-slate-700 transition-all flex items-center justify-center gap-2"
-              >
-                <Lock className="w-4 h-4 text-emerald-400" />
-                Portal Sign In
-              </Link>
+        {/* 7. "FOR PARENTS" RECOGNITION BANNER */}
+        <section className="py-16 sm:py-20 bg-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="relative rounded-3xl overflow-hidden border border-slate-800 bg-[#071d2b] shadow-2xl">
+              {/* Corner Geometric Shapes */}
+              {/* Bottom Left Teal Circle */}
+              <div className="pointer-events-none absolute -bottom-16 -left-16 w-44 h-44 rounded-full bg-[#05b292] z-0" />
+
+              {/* Top Right Yellow Triangle */}
+              <div
+                className="pointer-events-none absolute top-0 right-0 w-32 h-32 sm:w-40 sm:h-40 bg-[#f1b719] z-0"
+                style={{ clipPath: "polygon(100% 0, 0 0, 100% 100%)" }}
+              />
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 items-center relative z-10">
+                {/* Left Text */}
+                <div className="lg:col-span-7 p-8 sm:p-12 space-y-4">
+                  <div className="inline-flex items-center gap-2">
+                    <span className="w-3.5 h-0.5 bg-[#05b292] rounded-full" />
+                    <span className="text-xs font-black uppercase tracking-widest text-[#05b292]">
+                      For Parents
+                    </span>
+                  </div>
+
+                  <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white leading-tight">
+                    Every child's journey deserves recognition.
+                  </h2>
+
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-normal max-w-xl">
+                    Behind every young athlete is a story of effort, practice,
+                    encouragement and growth. We want to give students a space
+                    where their sporting identity can be celebrated and their
+                    achievements remembered.
+                  </p>
+                </div>
+
+                {/* Right Image: Supportive Clapping Parents */}
+                <div className="lg:col-span-5 h-64 lg:h-full relative overflow-hidden min-h-[260px]">
+                  <img
+                    src="/parents.png"
+                    alt="Parents clapping and cheering"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#071d2b] via-transparent to-transparent lg:block hidden" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#071d2b] via-transparent to-transparent lg:hidden block" />
+                </div>
+              </div>
             </div>
           </div>
         </section>
       </main>
 
-      {/* 8. FOOTER */}
-      <footer className="bg-slate-950 border-t border-slate-800 py-12 text-slate-400 text-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center">
-                <Activity className="w-5 h-5 text-slate-950 stroke-[2.5]" />
-              </div>
-              <span className="text-lg font-black text-white tracking-tight">LIPS Sports Tracker</span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-6 font-semibold">
-              <Link href="/signup" className="text-emerald-400 hover:text-emerald-300 transition-colors">Register Institution</Link>
-              <Link href="/login" className="hover:text-emerald-400 transition-colors">Sign In</Link>
-              <Link href="/coach" className="hover:text-emerald-400 transition-colors">Coach Portal</Link>
-              <Link href="/player/1" className="hover:text-emerald-400 transition-colors">Student View</Link>
-              <Link href="/admin" className="hover:text-emerald-400 transition-colors">Admin Hub</Link>
-            </div>
-          </div>
-
-          <div className="pt-8 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-500 text-center sm:text-left">
-            <p>&copy; 2026 LIPS Sports Analytics Platform. All rights reserved.</p>
-            <p className="flex items-center gap-4">
-              <span>Privacy Policy</span>
-              <span>•</span>
-              <span>Terms of Service</span>
-              <span>•</span>
-              <span>Youth Sports Safety</span>
-            </p>
-          </div>
-        </div>
-      </footer>
+      {/* 8. Institutional Footer */}
+      <AthleteFooter />
     </div>
   );
 }

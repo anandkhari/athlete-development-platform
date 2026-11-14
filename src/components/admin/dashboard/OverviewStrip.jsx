@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
+export function OverviewStrip({ overview, sessionsPerSport, isRefreshing, isAllTime = false, feeMonthLabel = "" }) {
   if (!overview) return null;
 
   const { overallAttendance, activeStudents, sessionsHeld, stillToCollect } = overview;
@@ -130,7 +130,7 @@ export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
           </div>
 
           <div className="text-xs font-medium text-slate-500">
-            {presentRecords} / {totalRecords} present
+            {presentRecords} / {totalRecords} present {isAllTime ? "(All Time)" : ""}
           </div>
         </Link>
 
@@ -148,7 +148,7 @@ export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
             </div>
 
             <span className="rounded-full bg-purple-50 text-purple-700 border border-purple-200/60 px-2.5 py-0.5 text-[11px] font-semibold">
-              Target: 12 sessions per sport
+              {isAllTime ? "All-Time Sessions Conducted" : "Target: 12 sessions per sport"}
             </span>
           </div>
 
@@ -172,16 +172,18 @@ export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
                   {footballHeld}
                 </span>
                 <span className="text-xs font-bold text-slate-400">
-                  / {footballTarget}
+                  {isAllTime ? "sessions held" : `/ ${footballTarget}`}
                 </span>
               </div>
 
-              <div className="h-1.5 w-full bg-emerald-200/60 rounded-full overflow-hidden mt-2">
-                <div
-                  className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                  style={{ width: `${footballProgress}%` }}
-                />
-              </div>
+              {!isAllTime && (
+                <div className="h-1.5 w-full bg-emerald-200/60 rounded-full overflow-hidden mt-2">
+                  <div
+                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                    style={{ width: `${footballProgress}%` }}
+                  />
+                </div>
+              )}
             </Link>
 
             {/* Kho Kho */}
@@ -201,16 +203,18 @@ export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
                   {khokhoHeld}
                 </span>
                 <span className="text-xs font-bold text-slate-400">
-                  / {khokhoTarget}
+                  {isAllTime ? "sessions held" : `/ ${khokhoTarget}`}
                 </span>
               </div>
 
-              <div className="h-1.5 w-full bg-amber-200/60 rounded-full overflow-hidden mt-2">
-                <div
-                  className="h-full bg-amber-500 rounded-full transition-all duration-500"
-                  style={{ width: `${khokhoProgress}%` }}
-                />
-              </div>
+              {!isAllTime && (
+                <div className="h-1.5 w-full bg-amber-200/60 rounded-full overflow-hidden mt-2">
+                  <div
+                    className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                    style={{ width: `${khokhoProgress}%` }}
+                  />
+                </div>
+              )}
             </Link>
 
             {/* Swimming */}
@@ -230,16 +234,18 @@ export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
                   {swimmingHeld}
                 </span>
                 <span className="text-xs font-bold text-slate-400">
-                  / {swimmingTarget}
+                  {isAllTime ? "sessions held" : `/ ${swimmingTarget}`}
                 </span>
               </div>
 
-              <div className="h-1.5 w-full bg-blue-200/60 rounded-full overflow-hidden mt-2">
-                <div
-                  className="h-full bg-[#258cf4] rounded-full transition-all duration-500"
-                  style={{ width: `${swimmingProgress}%` }}
-                />
-              </div>
+              {!isAllTime && (
+                <div className="h-1.5 w-full bg-blue-200/60 rounded-full overflow-hidden mt-2">
+                  <div
+                    className="h-full bg-[#258cf4] rounded-full transition-all duration-500"
+                    style={{ width: `${swimmingProgress}%` }}
+                  />
+                </div>
+              )}
             </Link>
 
           </div>
@@ -277,9 +283,16 @@ export function OverviewStrip({ overview, sessionsPerSport, isRefreshing }) {
             </div>
           </div>
 
-          <div className="text-xs font-semibold text-[#258cf4] group-hover:underline flex items-center gap-1">
-            <span>View Fee Details</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+          <div className="flex items-center justify-between gap-1 flex-wrap">
+            <div className="text-xs font-semibold text-[#258cf4] group-hover:underline flex items-center gap-1">
+              <span>View Fee Details</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </div>
+            {isAllTime && (
+              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/80 rounded-full px-2 py-0.5">
+                Current cycle ({feeMonthLabel || "This Month"})
+              </span>
+            )}
           </div>
         </Link>
 

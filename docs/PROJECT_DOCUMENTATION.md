@@ -103,6 +103,8 @@ The platform bridges institutional athletic management, coach operational workfl
 ```
 d:/Lips/LIps dashboard/
 ├── dashboard.html                       # Standalone legacy single-page prototype
+├── docs/
+│   └── PROJECT_DOCUMENTATION.md         # Primary project architecture reference
 └── lips-dashboard/                      # Main Next.js application workspace
     ├── .env.local                       # Local environment secrets (Supabase, Clerk)
     ├── package.json                     # Project manifest and package dependencies

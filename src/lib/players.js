@@ -272,6 +272,38 @@ export async function reactivatePlayer(id) {
 }
 
 /**
+ * Checks whether a student can be permanently deleted (no fee/training history)
+ */
+export async function fetchPlayerDeletionImpact(id) {
+  try {
+    const res = await fetch(`/api/admin/players/deletion-impact?id=${encodeURIComponent(id)}`);
+    const json = await res.json();
+    if (!res.ok) {
+      return { data: null, error: json.error || "Failed to check student records" };
+    }
+    return { data: json, error: null };
+  } catch (err) {
+    return { data: null, error: err.message || "Failed to check student records" };
+  }
+}
+
+/**
+ * Permanently deletes a student with no history (also removes their photo)
+ */
+export async function deletePlayer(id) {
+  try {
+    const res = await fetch(`/api/admin/players?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    const json = await res.json();
+    if (!res.ok) {
+      return { data: null, error: json.error || "Failed to delete student" };
+    }
+    return { data: json, error: null };
+  } catch (err) {
+    return { data: null, error: err.message || "Failed to delete student" };
+  }
+}
+
+/**
  * Uploads student portrait photo to Supabase Storage
  */
 export async function uploadStudentPhoto(file) {

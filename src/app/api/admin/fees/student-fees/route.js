@@ -48,29 +48,54 @@ export async function GET(request) {
     const statusFilter = searchParams.get("status");
     const search = searchParams.get("search");
 
-    // 1. Fetch active players in the school
-    const { data: players, error: playerError } = await supabase
-      .from("players")
-      .select("id, name, jersey_number, photo_url, primary_sport, grade_class, tags, status, created_at")
-      .eq("school_id", schoolId)
-      .eq("status", "active")
-      .order("name", { ascending: true });
+    // 1. Fetch independent data simultaneously on the server (Item C: parallelized queries)
+    const [
+      { data: players, error: playerError },
+      { data: feeStructures, error: structErr },
+      { data: monthCharges, error: chgErr },
+      { data: monthDirectPayments, error: directPayErr },
+    ] = await Promise.all([
+      supabase
+        .from("players")
+        .select("id, name, jersey_number, photo_url, primary_sport, grade_class, tags, status, created_at")
+        .eq("school_id", schoolId)
+        .eq("status", "active")
+        .order("name", { ascending: true }),
+      supabase
+        .from("fee_structures")
+        .select("*")
+        .eq("school_id", schoolId)
+        .eq("billing_type", "monthly")
+        .eq("is_active", true),
+      supabase
+        .from("student_fee_charges")
+        .select("id, player_id, fee_structure_id, sport, amount, due_date, description, status, calculation_details, created_at")
+        .eq("school_id", schoolId)
+        .eq("billing_period", billingPeriod)
+        .neq("status", "cancelled"),
+      supabase
+        .from("student_fee_payments")
+        .select("id, player_id, amount, received_on, payment_method, reference_number, receipt_number, notes, status")
+        .eq("school_id", schoolId)
+        .eq("status", "received")
+        .ilike("notes", `%"billing_period":"${billingPeriod}"%`),
+    ]);
 
     if (playerError) {
       console.error("GET student-fees players error:", playerError);
       return NextResponse.json({ error: playerError.message }, { status: 500 });
     }
 
-    // 2. Fetch active monthly fee structures for this school
-    const { data: feeStructures, error: structErr } = await supabase
-      .from("fee_structures")
-      .select("*")
-      .eq("school_id", schoolId)
-      .eq("billing_type", "monthly")
-      .eq("is_active", true);
-
     if (structErr) {
       console.error("GET student-fees structures error:", structErr);
+    }
+
+    if (chgErr) {
+      console.error("GET student-fees charges error:", chgErr);
+    }
+
+    if (directPayErr) {
+      console.error("GET student-fees direct payments error:", directPayErr);
     }
 
     const structureMap = new Map();
@@ -78,7 +103,7 @@ export async function GET(request) {
       structureMap.set(normalizeSport(s.sport), s);
     });
 
-    // 3. Filter strictly to Standard Training cohort (Exclude 100% funded Scholarship students)
+    // 2. Filter strictly to Standard Training cohort (Exclude 100% funded Scholarship students)
     const eligibleStandardPlayers = [];
     const scholarshipPlayers = [];
 
@@ -94,7 +119,7 @@ export async function GET(request) {
       }
     });
 
-    // 4. Calculate Sport-wise Monthly Fee Projection
+    // 3. Calculate Sport-wise Monthly Fee Projection
     // Projected Revenue = Active Standard Students × Standard Monthly Fee
     const sportsPresent = ["football", "khokho", "swimming"];
     eligibleStandardPlayers.forEach((p) => {
@@ -134,18 +159,6 @@ export async function GET(request) {
       });
     });
 
-    // 5. Fetch generated monthly charges for this billing period
-    const { data: monthCharges, error: chgErr } = await supabase
-      .from("student_fee_charges")
-      .select("id, player_id, fee_structure_id, sport, amount, due_date, description, status, calculation_details, created_at")
-      .eq("school_id", schoolId)
-      .eq("billing_period", billingPeriod)
-      .neq("status", "cancelled");
-
-    if (chgErr) {
-      console.error("GET student-fees charges error:", chgErr);
-    }
-
     const chargeMap = new Map();
     const chargeIds = [];
     (monthCharges || []).forEach((c) => {
@@ -153,7 +166,7 @@ export async function GET(request) {
       chargeIds.push(c.id);
     });
 
-    // 6. Fetch payments recorded against these charges
+    // 4. Fetch payments recorded against these charges
     // Fetch allocations for these charges
     let allocationsByCharge = new Map();
     let paymentIds = [];
@@ -187,14 +200,7 @@ export async function GET(request) {
       });
     }
 
-    // Also fetch direct payments recorded for this player in this billing month
-    const { data: monthDirectPayments } = await supabase
-      .from("student_fee_payments")
-      .select("id, player_id, amount, received_on, payment_method, reference_number, receipt_number, notes, status")
-      .eq("school_id", schoolId)
-      .eq("status", "received")
-      .ilike("notes", `%"billing_period":"${billingPeriod}"%`);
-
+    // Process direct payments fetched in parallel step 1
     const playerDirectPaymentsMap = new Map();
     (monthDirectPayments || []).forEach((p) => {
       if (!playerDirectPaymentsMap.has(p.player_id)) {

@@ -31,18 +31,25 @@ export default function AdminDashboardPage() {
     return `${y}-${m}`;
   };
 
-  const [month, setMonth] = useState(getDefaultMonth());
+  const defaultMonth = getDefaultMonth();
+  const [month, setMonth] = useState(defaultMonth);
+  const [lastSelectedMonth, setLastSelectedMonth] = useState(defaultMonth);
   const [programme, setProgramme] = useState("all");
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
+  const isAllTime = month.toLowerCase() === "all";
+
   // Month picker input reference
   const monthInputRef = useRef(null);
 
   const handleOpenMonthPicker = () => {
     try {
+      if (month === "all") {
+        setMonth(lastSelectedMonth);
+      }
       if (monthInputRef.current) {
         if (typeof monthInputRef.current.showPicker === "function") {
           monthInputRef.current.showPicker();
@@ -56,7 +63,7 @@ export default function AdminDashboardPage() {
   };
 
   const fetchDashboardData = useCallback(async (isBackground = false) => {
-    if (!isBackground) {
+    if (!isBackground && data === null) {
       setIsLoading(true);
     } else {
       setIsRefreshing(true);
@@ -81,11 +88,18 @@ export default function AdminDashboardPage() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [month, programme]);
+  }, [month, programme, data]);
 
   useEffect(() => {
     let ignore = false;
     async function load() {
+      if (data === null) {
+        setIsLoading(true);
+      } else {
+        setIsRefreshing(true);
+      }
+      setError(null);
+
       try {
         const url = `/api/admin/dashboard?month=${encodeURIComponent(month)}&programme=${encodeURIComponent(programme)}`;
         const res = await fetch(url, { cache: "no-store" });
@@ -117,6 +131,7 @@ export default function AdminDashboardPage() {
   ];
 
   const formattedMonthLabel = useMemo(() => {
+    if (isAllTime) return "All Time";
     try {
       const [y, m] = month.split("-");
       const d = new Date(parseInt(y, 10), parseInt(m, 10) - 1, 1);
@@ -124,7 +139,18 @@ export default function AdminDashboardPage() {
     } catch {
       return month;
     }
-  }, [month]);
+  }, [month, isAllTime]);
+
+  const activeMonthLabel = useMemo(() => {
+    try {
+      const target = isAllTime ? lastSelectedMonth : month;
+      const [y, m] = target.split("-");
+      const d = new Date(parseInt(y, 10), parseInt(m, 10) - 1, 1);
+      return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    } catch {
+      return lastSelectedMonth;
+    }
+  }, [isAllTime, lastSelectedMonth, month]);
 
   const selectedProgrammeLabel =
     programmeOptions.find((p) => p.id === programme)?.label || "All Programmes";
@@ -220,44 +246,62 @@ export default function AdminDashboardPage() {
           Programme Overview
         </h1>
 
-        <p className="mt-1.5 text-2xl font-medium leading-relaxed text-slate-600 sm:text-sm">
-          Real-time training, attendance and fee collection for{" "}
-          {formattedMonthLabel}
+        <p className="mt-1.5 text-base font-medium leading-relaxed text-slate-600 sm:text-sm">
+          {isAllTime
+            ? "Cumulative training and attendance across all sessions till date"
+            : `Real-time training, attendance and fee collection for ${formattedMonthLabel}`}
         </p>
       </div>
 
       {/* Controls */}
       <div className="flex flex-wrap items-center gap-2.5">
 
-        {/* Month Selector */}
-        <button
-          type="button"
-          onClick={handleOpenMonthPicker}
-          className="relative inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/90 bg-white/85 px-4 py-3 shadow-sm backdrop-blur-md transition-all hover:border-blue-200 active:scale-95"
-          title="Change month"
-        >
-          <CalendarIcon className="h-6 w-6 shrink-0 text-[#258cf4] pointer-events-none" />
+        {/* Timeframe Selector Pill (All Time vs Month) */}
+        <div className="inline-flex items-center p-1 rounded-2xl border border-white/90 bg-white/85 shadow-sm backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setMonth("all")}
+            className={cn(
+              "px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5",
+              isAllTime
+                ? "bg-[#258cf4] text-white shadow-xs"
+                : "text-slate-700 hover:text-slate-950 hover:bg-white/70"
+            )}
+            title="View all metrics till date"
+          >
+            <span>All Time</span>
+          </button>
 
-          <span className="text-lg text-slate-800 pointer-events-none select-none">
-            {formattedMonthLabel}
-          </span>
-
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400 pointer-events-none" />
-
-          <input
-            ref={monthInputRef}
-            type="month"
-            value={month}
-            onChange={(e) => {
-              if (e.target.value) {
-                setMonth(e.target.value);
-              }
-            }}
-            className="sr-only pointer-events-none"
-            tabIndex={-1}
-            aria-hidden="true"
-          />
-        </button>
+          <button
+            type="button"
+            onClick={handleOpenMonthPicker}
+            className={cn(
+              "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer relative",
+              !isAllTime
+                ? "bg-[#258cf4] text-white shadow-xs"
+                : "text-slate-700 hover:text-slate-950 hover:bg-white/70"
+            )}
+            title="Choose specific month"
+          >
+            <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{isAllTime ? activeMonthLabel : formattedMonthLabel}</span>
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+            <input
+              ref={monthInputRef}
+              type="month"
+              value={isAllTime ? lastSelectedMonth : month}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setMonth(e.target.value);
+                  setLastSelectedMonth(e.target.value);
+                }
+              }}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
 
         {/* Programme Selector */}
         <div className="relative inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/90 bg-white/85 px-4 py-3 shadow-sm backdrop-blur-md transition-all hover:border-blue-200">
@@ -337,12 +381,14 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className={cn("space-y-6 transition-opacity duration-300", isRefreshing && "opacity-60")}>
           {/* Overview Strip (Unified 4-Metric Card matching the reference) */}
           <OverviewStrip
             overview={data?.overview}
             sessionsPerSport={data?.sectionAttendance?.sessionsPerSport || data?.overview?.sessionsHeld?.bySport}
             isRefreshing={isRefreshing}
+            isAllTime={isAllTime}
+            feeMonthLabel={activeMonthLabel}
           />
 
           {/* Lower 2-Column Grid: Fees Collection by Sport (2/3) + Coaches (1/3) */}
@@ -350,6 +396,8 @@ export default function AdminDashboardPage() {
             <div className="lg:col-span-2">
               <FeesSection
                 data={data?.sectionFees}
+                isAllTime={isAllTime}
+                feeMonthLabel={activeMonthLabel}
               />
             </div>
 
@@ -357,6 +405,14 @@ export default function AdminDashboardPage() {
               <CoachesSection data={data?.sectionCoaches} />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Floating Refreshing Badge during background / filter transitions */}
+      {isRefreshing && data && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2 bg-slate-950/90 text-white text-xs font-bold rounded-2xl shadow-2xl backdrop-blur-md border border-white/10 animate-pulse">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#258cf4]" />
+          <span>{isAllTime ? "Updating All-Time metrics..." : `Updating ${formattedMonthLabel}...`}</span>
         </div>
       )}
     </div>

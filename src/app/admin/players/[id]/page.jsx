@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   User,
   Calendar,
@@ -50,6 +50,7 @@ import {
 import RecordPaymentDialog from "@/components/admin/fees/RecordPaymentDialog";
 import EditPaymentModal from "@/components/admin/students/EditPaymentModal";
 import ReversePaymentDialog from "@/components/admin/students/ReversePaymentDialog";
+import DeletePlayerDialog from "@/components/admin/players/DeletePlayerDialog";
 import {
   updatePlayer,
   uploadStudentPhoto,
@@ -121,6 +122,8 @@ export default function StudentProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [playerData, setPlayerData] = useState(null);
   const [notification, setNotification] = useState(null);
+  const router = useRouter();
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   // Payment Modal State
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -518,6 +521,23 @@ export default function StudentProfilePage() {
         </div>
       )}
 
+      {isDeleteDialogOpen && (
+      <DeletePlayerDialog
+        player={p}
+        isOpen={isDeleteDialogOpen}
+        onClose={() => setIsDeleteDialogOpen(false)}
+        onDeleted={() => {
+          setIsDeleteDialogOpen(false);
+          router.push("/admin/players");
+        }}
+        onDeactivated={() => {
+          setIsDeleteDialogOpen(false);
+          setNotification({ type: "success", message: "Student profile deactivated. All records were kept." });
+          loadProfile();
+        }}
+      />
+      )}
+
       {/* TOP BAR / BREADCRUMB ROW (matching screenshot) */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-5">
         {/* Breadcrumb */}
@@ -669,6 +689,15 @@ export default function StudentProfilePage() {
             >
               <Edit2 className="w-3.5 h-3.5 text-blue-600 stroke-[2.5]" />
               <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              id="delete-player-button"
+              onClick={() => setIsDeleteDialogOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200/90 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-2xs cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Delete</span>
             </button>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getPlayerDeletionImpact, removePlayerPhoto } from "@/lib/server/playerDeletion";
 
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -458,7 +459,9 @@ export async function PATCH(request) {
   }
 }
 
-// DELETE /api/admin/players (Safe delete if no dependent records or deactivates)
+// DELETE /api/admin/players?id=<uuid>
+// Permanently deletes a player ONLY when no fee or training history exists.
+// Players with history are rejected (409) and should be deactivated instead.
 export async function DELETE(request) {
   try {
     const supabase = getAdminClient();
@@ -469,38 +472,30 @@ export async function DELETE(request) {
       return NextResponse.json({ error: "Student ID is required." }, { status: 400 });
     }
 
-    // Check if player has attendance or skills logged
-    const { count: attendanceCount } = await supabase
-      .from("session_attendance")
-      .select("session_id", { count: "exact", head: true })
-      .eq("player_id", id);
-
-    if (attendanceCount && attendanceCount > 0) {
-      // Soft-deactivate instead to prevent breaking FK
-      const { data, error } = await supabase
-        .from("players")
-        .update({ status: "inactive", updated_at: new Date().toISOString() })
-        .eq("id", id)
-        .select()
-        .single();
-
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-      }
-
-      return NextResponse.json({
-        data,
-        message: "Student has historical attendance sessions. Status changed to inactive to preserve records.",
-      });
+    const impact = await getPlayerDeletionImpact(supabase, id);
+    if (!impact.player) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 });
     }
 
-    // If zero dependent records, hard delete is safe
+    if (!impact.canDelete) {
+      return NextResponse.json(
+        {
+          error: "This student has existing records and cannot be deleted. Deactivate the profile instead.",
+          linked: impact.linked,
+        },
+        { status: 409 }
+      );
+    }
+
     const { error } = await supabase.from("players").delete().eq("id", id);
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, message: "Student record removed." });
+    // Photo cleanup is best-effort; the profile is already gone.
+    const photo = await removePlayerPhoto(supabase, impact.player.photo_url);
+
+    return NextResponse.json({ success: true, photoRemoved: photo.removed, message: "Student record removed." });
   } catch (err) {
     return NextResponse.json({ error: err.message || "Failed to remove student" }, { status: 500 });
   }

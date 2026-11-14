@@ -97,7 +97,7 @@ const SPORT_META = {
   },
 };
 
-export function FeesSection({ data }) {
+export function FeesSection({ data, isAllTime = false, feeMonthLabel = "" }) {
   const fees = data || {
     toCollect: 0,
     collected: 0,
@@ -158,7 +158,9 @@ export function FeesSection({ data }) {
                 Fees Collection by Sport
               </h2>
               <p className="text-xs text-slate-500 font-medium">
-                Standard batch monthly collections & projections
+                {isAllTime
+                  ? `Standard batch collections · Current billing cycle (${feeMonthLabel || "This Month"})`
+                  : "Standard batch monthly collections & projections"}
               </p>
             </div>
           </div>

@@ -81,12 +81,16 @@ export async function GET(request) {
     const schoolId = searchParams.get("school_id") || LIPS_SCHOOL_ID;
     const programme = (searchParams.get("programme") || "all").toLowerCase(); // 'all' | 'scholarship' | 'standard'
 
-    // Determine current/requested month (defaults to current YYYY-MM or October 2026 if today is in 2026-10)
+    // Determine current/requested month (defaults to current YYYY-MM)
     const now = new Date();
     const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const selectedMonth = searchParams.get("month") || defaultMonth;
+    const rawMonth = searchParams.get("month") || defaultMonth;
+    const isAllTime = rawMonth.toLowerCase() === "all";
+    const selectedMonth = isAllTime ? "all" : rawMonth;
 
-    const { startDate, endDate, prevStartDate, prevEndDate } = getMonthBoundaries(selectedMonth);
+    // Fees are inherently monthly; when all-time is viewed, fees anchor to the current month
+    const effectiveFeeMonth = isAllTime ? defaultMonth : selectedMonth;
+    const { startDate, endDate, prevStartDate, prevEndDate } = getMonthBoundaries(effectiveFeeMonth);
 
     // 1. Fetch institution details
     const { data: institution } = await supabase
@@ -211,12 +215,12 @@ export async function GET(request) {
       });
     });
 
-    // 6. Selected Month Sessions & Attendance
+    // 6. Selected Month or All-time Sessions & Attendance
     const selectedMonthSessions = allSessions.filter((s) => {
       const detail = sessionDetailMap.get(s.id);
+      const matchesDate = isAllTime || (s.session_date >= startDate && s.session_date <= endDate);
       return (
-        s.session_date >= startDate &&
-        s.session_date <= endDate &&
+        matchesDate &&
         (programme === "all" || detail?.matchesProgramme)
       );
     });
@@ -258,7 +262,7 @@ export async function GET(request) {
       prevMonthTotal > 0 ? Math.round((prevMonthPresent / prevMonthTotal) * 100) : 0;
 
     const attendanceRateChange =
-      prevMonthTotal > 0 ? thisMonthAttendanceRate - prevMonthAttendanceRate : null;
+      !isAllTime && prevMonthTotal > 0 ? thisMonthAttendanceRate - prevMonthAttendanceRate : null;
 
     // 7. Active students counts per sport
     const activeSportCounts = {
@@ -413,7 +417,8 @@ export async function GET(request) {
     const coachList = coaches || [];
 
     // 12. Fee Tracking & Monthly Collections Data (Live)
-    const billingPeriod = `${selectedMonth}-01`;
+    // Fees are calculated for effectiveFeeMonth (current month if all-time is active)
+    const billingPeriod = `${effectiveFeeMonth}-01`;
 
     const [monthChargesRes, monthPaymentsRes, structuresRes] = await Promise.all([
       supabase
@@ -609,6 +614,8 @@ export async function GET(request) {
           state: "Keralam",
         },
         selectedMonth,
+        isAllTime,
+        effectiveFeeMonth,
         programme,
       },
 
