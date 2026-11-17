@@ -57,7 +57,7 @@ export async function GET(request) {
     ] = await Promise.all([
       supabase
         .from("players")
-        .select("id, name, jersey_number, photo_url, primary_sport, grade_class, tags, status, created_at")
+        .select("id, name, jersey_number, photo_url, primary_sport, grade_class, guardian_name, guardian_phone, emergency_phone, tags, status, created_at")
         .eq("school_id", schoolId)
         .eq("status", "active")
         .order("name", { ascending: true }),
@@ -302,6 +302,8 @@ export async function GET(request) {
         sport_key: sportKey,
         sport_label: getSportLabel(player.primary_sport),
         grade_class: player.grade_class || "—",
+        guardian_name: player.guardian_name || null,
+        guardian_phone: player.guardian_phone || player.emergency_phone || null,
         programme: "Standard",
         batch_label: "Standard Training Batch",
 
@@ -341,7 +343,9 @@ export async function GET(request) {
         (s) =>
           s.name.toLowerCase().includes(q) ||
           s.student_id.toLowerCase().includes(q) ||
-          s.grade_class.toLowerCase().includes(q)
+          s.grade_class.toLowerCase().includes(q) ||
+          (s.guardian_name && s.guardian_name.toLowerCase().includes(q)) ||
+          (s.guardian_phone && s.guardian_phone.toLowerCase().includes(q))
       );
     }
 

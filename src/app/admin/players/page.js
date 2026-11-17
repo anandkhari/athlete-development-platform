@@ -155,6 +155,14 @@ function StudentsDirectoryContent() {
     primary_sport: "football",
     programme_type: "scholarship",
     tags_string: "",
+    height_cm: "",
+    weight_kg: "",
+    measurement_date: "",
+    sprint_20m: "",
+    agility_t_test: "",
+    endurance_distance: "",
+    strength_pushups: "",
+    strength_core_hold: "",
   };
   const [formData, setFormData] = useState(initialFormState);
 
@@ -318,6 +326,14 @@ function StudentsDirectoryContent() {
       primary_sport: player.primary_sport || "football",
       programme_type: progInfo?.type || "none",
       tags_string: Array.isArray(player.tags) ? player.tags.join(", ") : "",
+      height_cm: "",
+      weight_kg: "",
+      measurement_date: new Date().toISOString().split("T")[0],
+      sprint_20m: "",
+      agility_t_test: "",
+      endurance_distance: "",
+      strength_pushups: "",
+      strength_core_hold: "",
     });
     setFormError("");
     setPhotoUploadError("");
@@ -369,8 +385,20 @@ function StudentsDirectoryContent() {
       });
     }
 
+    const {
+      height_cm,
+      weight_kg,
+      measurement_date,
+      sprint_20m,
+      agility_t_test,
+      endurance_distance,
+      strength_pushups,
+      strength_core_hold,
+      ...playerUpdates
+    } = formData;
+
     const submissionPayload = {
-      ...formData,
+      ...playerUpdates,
       school_id: LIPS_SCHOOL_ID,
       tags: tagsArray,
     };
@@ -378,6 +406,7 @@ function StudentsDirectoryContent() {
     delete submissionPayload.programme_type;
 
     setIsSubmitting(true);
+    let targetPlayerId = currentPlayer?.id;
 
     if (modalMode === "create") {
       const { data, error } = await createPlayer(submissionPayload);
@@ -386,6 +415,7 @@ function StudentsDirectoryContent() {
         setIsSubmitting(false);
         return;
       }
+      targetPlayerId = data?.id;
       setNotification({ type: "success", message: `Student "${data.name}" registered successfully!` });
     } else {
       const { data, error } = await updatePlayer(currentPlayer.id, submissionPayload);
@@ -394,7 +424,35 @@ function StudentsDirectoryContent() {
         setIsSubmitting(false);
         return;
       }
+      targetPlayerId = data?.id || currentPlayer.id;
       setNotification({ type: "success", message: `Student "${data.name}" profile updated!` });
+    }
+
+    // Save physical measurements if any was filled
+    const hasMeasurements = [height_cm, weight_kg, sprint_20m, agility_t_test, endurance_distance, strength_pushups, strength_core_hold].some(
+      (v) => v !== undefined && v !== null && String(v).trim() !== ""
+    );
+
+    if (hasMeasurements && targetPlayerId) {
+      try {
+        await fetch("/api/admin/players/measurements", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            player_id: targetPlayerId,
+            height_cm: height_cm || undefined,
+            weight_kg: weight_kg || undefined,
+            measurement_date: measurement_date || new Date().toISOString().split("T")[0],
+            sprint_20m: sprint_20m || undefined,
+            agility_t_test: agility_t_test || undefined,
+            endurance_distance: endurance_distance || undefined,
+            strength_pushups: strength_pushups || undefined,
+            strength_core_hold: strength_core_hold || undefined,
+          }),
+        });
+      } catch (mErr) {
+        console.warn("Measurement save notice:", mErr);
+      }
     }
 
     setIsSubmitting(false);
@@ -1035,6 +1093,18 @@ function StudentsDirectoryContent() {
               >
                 4. Medical Info
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveFormTab("measurements")}
+                className={cn(
+                  "pb-2.5 px-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer",
+                  activeFormTab === "measurements"
+                    ? "border-emerald-600 text-emerald-600"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                )}
+              >
+                5. Physical & Measurements
+              </button>
             </div>
 
             <form onSubmit={handleFormSubmit} className="space-y-4">
@@ -1384,6 +1454,127 @@ function StudentsDirectoryContent() {
                       onChange={(e) => setFormData({ ...formData, medical_notes: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
                     />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 5: PHYSICAL & MEASUREMENTS */}
+              {activeFormTab === "measurements" && (
+                <div className="space-y-4 animate-in fade-in">
+                  <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-emerald-900">Physical & Anthropometric Profile</h4>
+                      <p className="text-[11px] text-emerald-700/80">Height, Weight and athletic capacity tests</p>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      Auto-computes BMI
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Height */}
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Height (cm)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder="e.g. 140"
+                        value={formData.height_cm || ""}
+                        onChange={(e) => setFormData({ ...formData, height_cm: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+
+                    {/* Weight */}
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Weight (kg)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder="e.g. 28.5"
+                        value={formData.weight_kg || ""}
+                        onChange={(e) => setFormData({ ...formData, weight_kg: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Date */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Measurement Date
+                    </label>
+                    <input
+                      type="date"
+                      value={formData.measurement_date || ""}
+                      onChange={(e) => setFormData({ ...formData, measurement_date: e.target.value })}
+                      className="w-full sm:w-60 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  {/* Physical Capacity Section */}
+                  <div className="pt-3 border-t border-slate-100 space-y-3">
+                    <span className="text-xs font-bold text-slate-700 block">
+                      Athletic Capacity Tests (Optional)
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          20m Sprint (seconds)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="e.g. 3.42"
+                          value={formData.sprint_20m || ""}
+                          onChange={(e) => setFormData({ ...formData, sprint_20m: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Agility T-Test (seconds)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="e.g. 10.85"
+                          value={formData.agility_t_test || ""}
+                          onChange={(e) => setFormData({ ...formData, agility_t_test: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Push-ups (reps)
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder="e.g. 25"
+                          value={formData.strength_pushups || ""}
+                          onChange={(e) => setFormData({ ...formData, strength_pushups: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Core Hold (seconds)
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder="e.g. 60"
+                          value={formData.strength_core_hold || ""}
+                          onChange={(e) => setFormData({ ...formData, strength_core_hold: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}

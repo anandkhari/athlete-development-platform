@@ -51,6 +51,7 @@ import RecordPaymentDialog from "@/components/admin/fees/RecordPaymentDialog";
 import EditPaymentModal from "@/components/admin/students/EditPaymentModal";
 import ReversePaymentDialog from "@/components/admin/students/ReversePaymentDialog";
 import DeletePlayerDialog from "@/components/admin/players/DeletePlayerDialog";
+import RecordMeasurementModal from "@/components/admin/students/RecordMeasurementModal";
 import {
   updatePlayer,
   uploadStudentPhoto,
@@ -166,6 +167,7 @@ export default function StudentProfilePage() {
 
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isMeasurementModalOpen, setIsMeasurementModalOpen] = useState(false);
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
   const [editFormData, setEditFormData] = useState({});
   const [editError, setEditError] = useState("");
@@ -402,6 +404,14 @@ export default function StudentProfilePage() {
       city: p.city || "",
       postal_code: p.postal_code || "",
       tags_string: Array.isArray(p.tags) ? p.tags.join(", ") : "",
+      height_cm: physicalProfile.latestHeight?.value ? String(physicalProfile.latestHeight.value) : "",
+      weight_kg: physicalProfile.latestWeight?.value ? String(physicalProfile.latestWeight.value) : "",
+      measurement_date: new Date().toISOString().split("T")[0],
+      sprint_20m: "",
+      agility_t_test: "",
+      endurance_distance: "",
+      strength_pushups: "",
+      strength_core_hold: "",
     });
     setEditError("");
     setActiveFormTab("demographics");
@@ -442,8 +452,20 @@ export default function StudentProfilePage() {
       });
     }
 
+    const {
+      height_cm,
+      weight_kg,
+      measurement_date,
+      sprint_20m,
+      agility_t_test,
+      endurance_distance,
+      strength_pushups,
+      strength_core_hold,
+      ...playerUpdates
+    } = editFormData;
+
     const payload = {
-      ...editFormData,
+      ...playerUpdates,
       school_id: LIPS_SCHOOL_ID,
       tags: tagsArray,
     };
@@ -454,11 +476,40 @@ export default function StudentProfilePage() {
     const { error } = await updatePlayer(p.id, payload);
     if (error) {
       setEditError(error);
-    } else {
-      setNotification({ type: "success", message: "Student profile updated successfully!" });
-      setIsEditModalOpen(false);
-      loadProfile();
+      setIsSubmittingEdit(false);
+      return;
     }
+
+    // Save physical measurements if specified
+    const hasMeasurements = [height_cm, weight_kg, sprint_20m, agility_t_test, endurance_distance, strength_pushups, strength_core_hold].some(
+      (v) => v !== undefined && v !== null && String(v).trim() !== ""
+    );
+
+    if (hasMeasurements) {
+      try {
+        await fetch("/api/admin/players/measurements", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            player_id: p.id,
+            height_cm: height_cm || undefined,
+            weight_kg: weight_kg || undefined,
+            measurement_date: measurement_date || new Date().toISOString().split("T")[0],
+            sprint_20m: sprint_20m || undefined,
+            agility_t_test: agility_t_test || undefined,
+            endurance_distance: endurance_distance || undefined,
+            strength_pushups: strength_pushups || undefined,
+            strength_core_hold: strength_core_hold || undefined,
+          }),
+        });
+      } catch (mErr) {
+        console.warn("Measurement save notice:", mErr);
+      }
+    }
+
+    setNotification({ type: "success", message: "Student profile and measurements updated successfully!" });
+    setIsEditModalOpen(false);
+    loadProfile();
     setIsSubmittingEdit(false);
   };
 
@@ -773,16 +824,26 @@ export default function StudentProfilePage() {
             <div className="lg:col-span-7 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-2xs flex flex-col justify-between">
               <div>
                 {/* Card Title & Icon */}
-                <div className="flex items-center gap-3 mb-5">
-                  <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
-                    <Activity className="w-4 h-4 stroke-[2.5]" />
+                <div className="flex items-center justify-between mb-5">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+                      <Activity className="w-4 h-4 stroke-[2.5]" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900 tracking-tight">
+                        Physical Profile
+                      </h2>
+                      <p className="text-xs text-slate-400">Latest recorded measurements</p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 tracking-tight">
-                      Physical Profile
-                    </h2>
-                    <p className="text-xs text-slate-400">Latest recorded measurements</p>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMeasurementModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-2xs"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    <span>Edit Measurements</span>
+                  </button>
                 </div>
 
                 {/* 3 Compact Metric Cards */}
@@ -1019,7 +1080,7 @@ export default function StudentProfilePage() {
       {/* 4. ASSESSMENTS TAB CONTENT */}
       {activeTab === "assessments" && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-900 tracking-tight">
                 Sport-Specific Assessment Matrix
@@ -1028,9 +1089,19 @@ export default function StudentProfilePage() {
                 Standardized athletic assessment parameters configured for {formatSportName(p.primary_sport)}
               </p>
             </div>
-            <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
-              {p.primary_sport === "football" ? "21 Parameters Configured" : "General Fitness Metrics"}
-            </span>
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+                {p.primary_sport === "football" ? "21 Parameters Configured" : "General Fitness Metrics"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsMeasurementModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Record Physical Test</span>
+              </button>
+            </div>
           </div>
 
           {/* Category 1: Physical Capacity (5 parameters) */}
@@ -1865,6 +1936,18 @@ export default function StudentProfilePage() {
               >
                 4. Medical Info
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveFormTab("measurements")}
+                className={cn(
+                  "pb-2 px-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer",
+                  activeFormTab === "measurements"
+                    ? "border-blue-600 text-blue-600"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                )}
+              >
+                5. Physical & Measurements
+              </button>
             </div>
 
             <form onSubmit={handleEditSubmit} className="space-y-4">
@@ -2152,6 +2235,127 @@ export default function StudentProfilePage() {
                 </div>
               )}
 
+              {/* TAB 5: Physical & Measurements */}
+              {activeFormTab === "measurements" && (
+                <div className="space-y-4 animate-in fade-in">
+                  <div className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-blue-900">Anthropometric Profile</h4>
+                      <p className="text-[11px] text-blue-700/80">Height, Weight and Physical Performance metrics</p>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                      Auto-calculates BMI
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Height */}
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Height (cm)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder="e.g. 140"
+                        value={editFormData.height_cm || ""}
+                        onChange={(e) => setEditFormData({ ...editFormData, height_cm: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    {/* Weight */}
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Weight (kg)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder="e.g. 28.5"
+                        value={editFormData.weight_kg || ""}
+                        onChange={(e) => setEditFormData({ ...editFormData, weight_kg: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Date */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Measurement Date
+                    </label>
+                    <input
+                      type="date"
+                      value={editFormData.measurement_date || ""}
+                      onChange={(e) => setEditFormData({ ...editFormData, measurement_date: e.target.value })}
+                      className="w-full sm:w-60 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  {/* Physical Capacity Section */}
+                  <div className="pt-3 border-t border-slate-100 space-y-3">
+                    <span className="text-xs font-bold text-slate-700 block">
+                      Physical Capacity & Fitness Tests (Optional)
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          20m Sprint (seconds)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="e.g. 3.42"
+                          value={editFormData.sprint_20m || ""}
+                          onChange={(e) => setEditFormData({ ...editFormData, sprint_20m: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Agility T-Test (seconds)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="e.g. 10.85"
+                          value={editFormData.agility_t_test || ""}
+                          onChange={(e) => setEditFormData({ ...editFormData, agility_t_test: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Push-ups (reps)
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder="e.g. 25"
+                          value={editFormData.strength_pushups || ""}
+                          onChange={(e) => setEditFormData({ ...editFormData, strength_pushups: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Core Hold (seconds)
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder="e.g. 60"
+                          value={editFormData.strength_core_hold || ""}
+                          onChange={(e) => setEditFormData({ ...editFormData, strength_core_hold: e.target.value })}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Modal Buttons */}
               <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
                 <button
@@ -2215,6 +2419,19 @@ export default function StudentProfilePage() {
         payment={reversingPayment}
         student={p}
         onSuccess={handleReversePaymentSuccess}
+      />
+
+      {/* RECORD MEASUREMENT MODAL */}
+      <RecordMeasurementModal
+        isOpen={isMeasurementModalOpen}
+        onClose={() => setIsMeasurementModalOpen(false)}
+        player={p}
+        initialHeight={physicalProfile.latestHeight}
+        initialWeight={physicalProfile.latestWeight}
+        onSuccess={() => {
+          setNotification({ type: "success", message: "Physical measurements recorded successfully!" });
+          loadProfile();
+        }}
       />
     </div>
   );
