@@ -24,6 +24,7 @@ import {
   Edit2,
   Power,
   IndianRupee,
+  FileSpreadsheet,
 } from "lucide-react";
 import {
   fetchPlayers,
@@ -45,6 +46,7 @@ import {
 import { cn } from "@/lib/utils";
 import { StudentCards } from "@/components/admin/students/StudentCards";
 import RecordPaymentDialog from "@/components/admin/fees/RecordPaymentDialog";
+import ExportStudentsModal from "@/components/admin/students/ExportStudentsModal";
 
 const LIPS_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
 
@@ -102,6 +104,9 @@ function StudentsDirectoryContent() {
   // Payment Modal State
   const [paymentStudent, setPaymentStudent] = useState(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+
+  // Export Modal State
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const handleOpenPayment = (player) => {
     setPaymentStudent(player);
@@ -542,14 +547,25 @@ function StudentsDirectoryContent() {
             <span>Little India Public School student athletes & squad roster</span>
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleOpenCreate}
-          className="inline-flex items-center gap-2 bg-[#1b74e4] hover:bg-[#155fc0] text-white px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-sm shadow-[#1b74e4]/20 active:scale-95 cursor-pointer self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>Add Student</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsExportModalOpen(true)}
+            className="inline-flex items-center gap-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 hover:border-emerald-300 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+            <span>Export Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="inline-flex items-center gap-2 bg-[#1b74e4] hover:bg-[#155fc0] text-white px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-sm shadow-[#1b74e4]/20 active:scale-95 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>Add Student</span>
+          </button>
+        </div>
       </div>
 
       {/* FILTER ROW */}
@@ -1666,6 +1682,22 @@ function StudentsDirectoryContent() {
         onClose={() => setIsPaymentModalOpen(false)}
         student={paymentStudent}
         onPaymentSuccess={handlePaymentSuccess}
+      />
+
+      {/* CUSTOM EXCEL EXPORT MODAL */}
+      <ExportStudentsModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        players={players}
+        initialSport={filterSport}
+        initialProgramme={filterProgramme}
+        initialStatus={filterStatus}
+        onExportComplete={({ count, filename }) => {
+          setNotification({
+            type: "success",
+            message: `Exported ${count} students to ${filename}`,
+          });
+        }}
       />
     </div>
   );

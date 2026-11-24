@@ -37,8 +37,13 @@ export default function AthleteFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/#about" className="hover:text-white transition-colors">
+                <Link href="/academy#about" className="hover:text-white transition-colors">
                   About the School
+                </Link>
+              </li>
+              <li>
+                <Link href="/" className="hover:text-[#05b292] transition-colors">
+                  LIPS Sports Tracker Platform
                 </Link>
               </li>
             </ul>

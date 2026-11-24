@@ -4,9 +4,9 @@ import React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-export default function LipsBrandLogo({ className = "", isDark = true }) {
+export default function LipsBrandLogo({ className = "", isDark = true, href = "/academy" }) {
   return (
-    <Link href="/" className={cn("inline-flex items-center gap-3.5 group", className)}>
+    <Link href={href} className={cn("inline-flex items-center gap-3.5 group", className)}>
       {/* 4-Shape Geometric Brand Icon */}
       <div className="grid grid-cols-2 gap-1 w-9 h-9 shrink-0 group-hover:scale-105 transition-transform">
         {/* Top-Left: Yellow Circle */}

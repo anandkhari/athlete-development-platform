@@ -86,6 +86,13 @@ export default function OnboardingPage() {
   });
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get("mode");
+      if (mode === "join" || mode === "register") {
+        setActiveTab(mode);
+      }
+    }
     fetch("/api/auth/me")
       .then((r) => r.json())
       .then((data) => {

@@ -222,15 +222,33 @@ export async function GET(request) {
       chargesQuery = chargesQuery.eq("school_id", schoolId);
     }
 
-    const [playersResult, paymentsResult, chargesResult] = await Promise.all([
+    const [playersResult, paymentsResult, chargesResult, measurementsResult] = await Promise.all([
       query,
       paymentsQuery,
       chargesQuery,
+      supabase
+        .from("assessment_results")
+        .select("player_id, metric_value, recorded_at, assessment_parameters!inner(code)")
+        .in("assessment_parameters.code", ["height_cm", "weight_kg", "bmi"])
+        .order("recorded_at", { ascending: false }),
     ]);
 
     if (playersResult.error) {
       return NextResponse.json({ error: playersResult.error.message }, { status: 500 });
     }
+
+    // Map latest physical measurements (height_cm, weight_kg, bmi) by player_id
+    const measurementsMap = {};
+    (measurementsResult?.data || []).forEach((row) => {
+      const code = row.assessment_parameters?.code;
+      if (!code || !row.player_id) return;
+      if (!measurementsMap[row.player_id]) {
+        measurementsMap[row.player_id] = {};
+      }
+      if (measurementsMap[row.player_id][code] === undefined && row.metric_value !== null) {
+        measurementsMap[row.player_id][code] = Number(row.metric_value);
+      }
+    });
 
     // Map aggregated total_paid by player_id
     const totalsMap = {};
@@ -265,8 +283,20 @@ export async function GET(request) {
         fee_status = "due";
       }
 
+      const latestMeasurements = measurementsMap[player.id] || {};
+      const height_cm = latestMeasurements.height_cm ?? player.height_cm ?? null;
+      const weight_kg = latestMeasurements.weight_kg ?? player.weight_kg ?? null;
+      const bmi =
+        latestMeasurements.bmi ??
+        (height_cm && weight_kg && height_cm > 0
+          ? Number((weight_kg / ((height_cm / 100) * (height_cm / 100))).toFixed(1))
+          : null);
+
       return {
         ...player,
+        height_cm,
+        weight_kg,
+        bmi,
         total_paid,
         total_charges,
         balance,

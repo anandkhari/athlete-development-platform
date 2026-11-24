@@ -156,15 +156,6 @@ export async function GET(request) {
       rawByPlayerId.get(row.player_id)[code] = Number(row.metric_value);
     });
 
-    const allSchoolPlayers = (dbPlayers || []).filter((p) => {
-      const tags = Array.isArray(p.tags)
-        ? p.tags.map((t) => String(t).toLowerCase().trim())
-        : typeof p.tags === "string"
-        ? [p.tags.toLowerCase().trim()]
-        : [];
-      return tags.some((t) => t.includes("scholarship"));
-    });
-
     const normalizeSportKey = (s) => {
       const lower = String(s || "football").trim().toLowerCase().replace(/[\s-]/g, "");
       if (lower.includes("kho")) return "khokho";
@@ -172,6 +163,18 @@ export async function GET(request) {
       if (lower.includes("badminton")) return "badminton";
       return "football";
     };
+
+    // Only include Football Scholarship students for now
+    const allSchoolPlayers = (dbPlayers || []).filter((p) => {
+      const tags = Array.isArray(p.tags)
+        ? p.tags.map((t) => String(t).toLowerCase().trim())
+        : typeof p.tags === "string"
+        ? [p.tags.toLowerCase().trim()]
+        : [];
+      const isScholarship = tags.some((t) => t.includes("scholarship"));
+      const isFootball = normalizeSportKey(p.primary_sport) === "football";
+      return isScholarship && isFootball;
+    });
 
     const getSportLabel = (sp) => {
       if (sp === "khokho") return "Kho Kho";

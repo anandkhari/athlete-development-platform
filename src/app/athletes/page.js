@@ -26,7 +26,7 @@ function AthletesDirectoryContent() {
 
   // Read initial params
   const initialProgramme = "scholarship";
-  const initialSport = searchParams.get("sport") || "all";
+  const initialSport = "football";
   const initialAge = searchParams.get("age") || "all";
   const initialGender = searchParams.get("gender") || "all";
   const initialSearch = searchParams.get("search") || "";
@@ -95,7 +95,7 @@ function AthletesDirectoryContent() {
   // Clear all filters
   const handleClearFilters = () => {
     setProgrammeFilter("scholarship");
-    setSportFilter("all");
+    setSportFilter("football");
     setAgeFilter("all");
     setGenderFilter("all");
     setSearchQuery("");
@@ -230,11 +230,7 @@ function AthletesDirectoryContent() {
                   {sportOpen && (
                     <div className="space-y-1 pt-1">
                       {[
-                        { key: "all", label: "All Sports", count: filterCounts.sport?.all ?? 0 },
                         { key: "football", label: "Football", count: filterCounts.sport?.football ?? 0 },
-                        { key: "swimming", label: "Swimming", count: filterCounts.sport?.swimming ?? 0 },
-                        { key: "khokho", label: "Kho Kho", count: filterCounts.sport?.khokho ?? 0 },
-                        { key: "badminton", label: "Badminton", count: filterCounts.sport?.badminton ?? 0 },
                       ].map((item) => {
                         const active = sportFilter === item.key;
                         return (

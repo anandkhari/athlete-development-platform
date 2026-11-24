@@ -33,15 +33,15 @@ export default function AthleteNavbar() {
         {/* Center: Desktop Navigation Links */}
         <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-200">
           <Link
-            href="/"
+            href="/academy"
             className={cn(
               "transition-colors hover:text-white relative py-1",
-              pathname === "/"
+              pathname === "/academy"
                 ? "text-white font-bold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#f1b719] after:rounded-full"
                 : "text-slate-300"
             )}
           >
-            Home
+            Academy Home
           </Link>
 
           <Link
@@ -137,11 +137,11 @@ export default function AthleteNavbar() {
       {mobileOpen && (
         <div className="md:hidden bg-[#04101b] border-b border-slate-800 px-4 pt-3 pb-6 space-y-3">
           <Link
-            href="/"
+            href="/academy"
             onClick={() => setMobileOpen(false)}
             className="block px-3 py-2 rounded-xl text-sm font-bold text-white hover:bg-slate-800"
           >
-            Home
+            Academy Home
           </Link>
           <Link
             href="/athletes"
