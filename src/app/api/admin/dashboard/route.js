@@ -1,16 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { sampleData, getDummyCoachSport } from "@/components/admin/dashboard/sampleData";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 /**
  * Normalizes sport string to standard code ('football', 'khokho', 'swimming')
@@ -74,11 +63,14 @@ function getMonthBoundaries(yearMonthStr) {
 
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
-    const { searchParams } = new URL(request.url);
+    const { context: tenantContext, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
 
-    // Query params
-    const schoolId = searchParams.get("school_id") || LIPS_SCHOOL_ID;
+    const supabase = getAdminSupabase();
+    const { searchParams } = new URL(request.url);
+    const schoolId = tenantContext.schoolId;
     const programme = (searchParams.get("programme") || "all").toLowerCase(); // 'all' | 'scholarship' | 'standard'
 
     // Determine current/requested month (defaults to current YYYY-MM)
@@ -406,7 +398,7 @@ export async function GET(request) {
     // 11. Coaches Section Data
     const { data: coaches, error: coachErr } = await supabase
       .from("coaches")
-      .select("id, name, email, created_at, photo_url")
+      .select("id, name, email, sport, created_at, photo_url")
       .eq("school_id", schoolId)
       .order("created_at", { ascending: true });
 
@@ -587,19 +579,16 @@ export async function GET(request) {
       }
     });
 
-    // Sport is assigned from coach.sport or fallback mapping
-    const coachesData = coachList.map((coach) => {
-      const dummySport = getDummyCoachSport(coach.name);
-      return {
-        id: coach.id,
-        name: coach.name,
-        email: coach.email,
-        photo_url: coach.photo_url || null,
-        sport: coach.sport || dummySport,
-        sportSample: !coach.sport,
-        sessionsConducted: coachSessionCounts[coach.id] || 0,
-      };
-    });
+    // Sport is read strictly from coaches.sport in PostgreSQL (no dummy name fallbacks)
+    const coachesData = coachList.map((coach) => ({
+      id: coach.id,
+      name: coach.name,
+      email: coach.email,
+      photo_url: coach.photo_url || null,
+      sport: coach.sport || "Football",
+      sportSample: false,
+      sessionsConducted: coachSessionCounts[coach.id] || 0,
+    }));
 
     // Assemble unified JSON payload
     return NextResponse.json({

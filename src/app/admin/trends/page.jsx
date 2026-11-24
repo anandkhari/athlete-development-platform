@@ -1,611 +1,922 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   TrendingUp,
+  TrendingDown,
   Calendar,
-  Filter,
-  Users,
-  UserPlus,
-  Percent,
-  AlertCircle,
-  Award,
-  Sparkles,
   Wallet,
-  Receipt,
   BarChart3,
-  Building2,
-  ChevronDown,
-  Info,
-  Clock,
+  Target,
+  Download,
+  Printer,
+  Calculator,
+  Loader2,
   CheckCircle2,
   AlertTriangle,
+  Clock,
+  FileSpreadsheet,
   ArrowRight,
-  Database,
-  FileCode2,
-  ShieldAlert,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import BatchBreakEvenCalculator from "@/components/admin/analytics/BatchBreakEvenCalculator";
+
+const SPORT_META = {
+  football: {
+    label: "Football",
+    icon: "⚽",
+    badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bar: "bg-emerald-500",
+  },
+  khokho: {
+    label: "Kho Kho",
+    icon: "🏃",
+    badge: "bg-purple-50 text-purple-700 border-purple-200",
+    bar: "bg-purple-500",
+  },
+  swimming: {
+    label: "Swimming",
+    icon: "🏊",
+    badge: "bg-blue-50 text-blue-700 border-blue-200",
+    bar: "bg-blue-500",
+  },
+};
+
+function formatINR(amount, showPlus = false) {
+  const num = Math.round(Number(amount) || 0);
+  const absFormatted = Math.abs(num).toLocaleString("en-IN");
+  if (num < 0) return `-₹${absFormatted}`;
+  if (num > 0 && showPlus) return `+₹${absFormatted}`;
+  return `₹${absFormatted}`;
+}
 
 export default function TrendsAndAnalyticsPage() {
-  // Global Filters
-  const [dateRange, setDateRange] = useState("aug_2026");
-  const [selectedSport, setSelectedSport] = useState("all");
-  const [selectedProgramme, setSelectedProgramme] = useState("all");
-
-  // Fee Collection Section Filters
-  const [feeSportFilter, setFeeSportFilter] = useState("all");
-  const [feeProgrammeFilter, setFeeProgrammeFilter] = useState("all");
-
-  // Schema Requirements Modal/Drawer state
-  const [showSchemaDetails, setShowSchemaDetails] = useState(false);
-
-  // Data State
-  const [overviewData, setOverviewData] = useState(null);
-  const [financialData, setFinancialData] = useState(null);
+  const [data, setData] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState("2026-11");
+  const [activeTab, setActiveTab] = useState("overview"); // 'overview' | 'breakeven' | 'statement'
+  const [matrixMode, setMatrixMode] = useState("forecast12"); // 'actual' | 'forecast12'
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
+    let mounted = true;
+    async function loadAnalytics() {
+      setIsLoading(true);
       try {
-        const [overviewRes, finRes] = await Promise.all([
-          fetch("/api/admin/overview", { cache: "no-store" }),
-          fetch("/api/admin/financial-trends", { cache: "no-store" }),
-        ]);
-
-        if (overviewRes.ok && isMounted) {
-          const oJson = await overviewRes.json();
-          setOverviewData(oJson);
-        }
-
-        if (finRes.ok && isMounted) {
-          const fJson = await finRes.json();
-          setFinancialData(fJson);
+        const res = await fetch(
+          `/api/admin/analytics?month=${encodeURIComponent(selectedMonth)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok && mounted) {
+          const json = await res.json();
+          setData(json);
+          if (json.selectedMonth && json.selectedMonth !== selectedMonth) {
+            setSelectedMonth(json.selectedMonth);
+          }
         }
       } catch (err) {
-        console.error("Failed to load Trends & Analytics data:", err);
+        console.error("Failed to load analytics:", err);
       } finally {
-        if (isMounted) setIsLoading(false);
+        if (mounted) setIsLoading(false);
       }
     }
-    loadData();
+    loadAnalytics();
     return () => {
-      isMounted = false;
+      mounted = false;
     };
-  }, []);
+  }, [selectedMonth]);
 
-  const inst = overviewData?.institution || {
-    name: "Little India Public School",
-    institution_code: "LIPS-90",
-    city: "Mongam",
-    district: "Malappuram",
+  // Export Monthly P&L & Fee Collection Statement as CSV
+  const handleDownloadStatementCSV = () => {
+    if (!data) return;
+    const summary = data.selectedMonthSummary || {};
+    const sportRows = data.profitabilityMatrix?.actual || [];
+    const coachRows = data.coachBreakdown || [];
+    const monthLabel = data.selectedMonthLabel || selectedMonth;
+
+    const lines = [
+      [`LIPS Sports Academy — Monthly P&L & Fee Collection Statement`, monthLabel],
+      [],
+      ["SECTION 1: EXECUTIVE SUMMARY", "Amount (INR)"],
+      ["Total Sessions Conducted", summary.totalSessions || 0],
+      ["Total Batch Student Slots (Refreshments)", summary.totalBatchSlots || 0],
+      ["Revenue Demanded (Billed Fees)", summary.revenueDemanded || 0],
+      ["Revenue Collected (Received Payments)", summary.revenueCollected || 0],
+      ["Pending Fee Dues", summary.pendingDues || 0],
+      ["Coach Session Fees Expense", summary.totalCoachFees || 0],
+      ["Student Refreshment Expense", summary.totalRefreshmentCost || 0],
+      ["Total Operating Expense", summary.totalExpense || 0],
+      ["Net Profit / Loss (Collected Basis)", summary.netProfitCollected || 0],
+      ["Net Profit / Loss (Billed Basis)", summary.netProfitDemanded || 0],
+      [],
+      [
+        "SECTION 2: SPORT-BY-SPORT BREAKDOWN",
+        "Sessions",
+        "Standard Students",
+        "Scholarship Students",
+        "Expected/Demanded Revenue",
+        "Collected Revenue",
+        "Coach Fees",
+        "Refreshments",
+        "Total Expense",
+        "Net Profit (Billed)",
+      ],
+      ...sportRows.map((sp) => [
+        SPORT_META[sp.sport]?.label || sp.sport,
+        sp.sessions,
+        sp.standardStudents,
+        sp.scholarshipStudents,
+        sp.expectedRevenue,
+        sp.revenueCollected,
+        sp.coachFees,
+        sp.refreshmentCost,
+        sp.totalExpense,
+        sp.netProfitExpected,
+      ]),
+      [],
+      [
+        "SECTION 3: COACH PAYOUT BREAKDOWN",
+        "Sessions Taken",
+        "Coach Fee Payable",
+        "Batch Refreshments",
+        "Total Session Cost",
+      ],
+      ...coachRows.map((c) => [
+        c.coach_name,
+        c.sessions,
+        c.coachFees,
+        c.refreshmentCost,
+        c.totalExpense,
+      ]),
+    ];
+
+    const csvContent = lines
+      .map((row) =>
+        row.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")
+      )
+      .join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `LIPS_PnL_Statement_${selectedMonth}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
-  const metrics = useMemo(() => {
+  if (isLoading && !data) {
     return (
-      overviewData?.metrics || {
-        totalStudents: 72,
-        sports: { football: 38, khokho: 20, swimming: 14 },
-        programmes: { scholarship: 41, standard: 31 },
-      }
+      <div className="flex-1 flex flex-col justify-center items-center h-screen bg-[#f4f7fc]">
+        <Loader2 className="w-8 h-8 animate-spin text-[#1677F2] mb-3" />
+        <p className="text-xs font-bold text-slate-500">
+          Loading Live Academy P&amp;L, Pacing &amp; Break-Even Analytics...
+        </p>
+      </div>
     );
-  }, [overviewData]);
+  }
 
-  const isFinancialConfigured = financialData?.isConfigured === true;
-  const missingTables = financialData?.missingTables || [];
+  const inst = data?.institution || { name: "Little India Public School", institution_code: "LIPS-90" };
+  const summary = data?.selectedMonthSummary || {};
+  const pnlTrend = data?.pnlTrend || [];
+  const matrixRows =
+    matrixMode === "forecast12"
+      ? data?.profitabilityMatrix?.forecast12 || []
+      : data?.profitabilityMatrix?.actual || [];
+  const pacing = data?.pacing || { targetSessions: 12, daysRemaining: 0, batches: [] };
+  const coachBreakdown = data?.coachBreakdown || [];
+  const rates = data?.rates || { coachSessionFee: 1500, refreshmentPerStudent: 20 };
 
-  // Filtered counts based on top controls
-  const filteredStudentCount = useMemo(() => {
-    let count = metrics.totalStudents || 72;
-    if (selectedSport === "football") count = metrics.sports?.football || 38;
-    else if (selectedSport === "khokho") count = metrics.sports?.khokho || 20;
-    else if (selectedSport === "swimming") count = metrics.sports?.swimming || 14;
+  // Compute max bar value for P&L Trend Chart scaling
+  const maxChartVal = Math.max(
+    1,
+    ...pnlTrend.map((m) =>
+      Math.max(m.revenueDemanded || 0, m.revenueCollected || 0, m.totalExpense || 0)
+    )
+  );
 
-    if (selectedProgramme === "scholarship") {
-      count = Math.min(count, metrics.programmes?.scholarship || 41);
-    } else if (selectedProgramme === "standard") {
-      count = Math.min(count, metrics.programmes?.standard || 31);
-    }
-    return count;
-  }, [metrics, selectedSport, selectedProgramme]);
+  // Totals for Profitability Matrix
+  const matrixTotals = matrixRows.reduce(
+    (acc, r) => {
+      acc.sessions += r.sessions || 0;
+      acc.revenue += r.expectedRevenue || 0;
+      acc.collected += r.revenueCollected || 0;
+      acc.coachFees += r.coachFees || 0;
+      acc.refreshments += r.refreshmentCost || 0;
+      acc.expense += r.totalExpense || 0;
+      return acc;
+    },
+    { sessions: 0, revenue: 0, collected: 0, coachFees: 0, refreshments: 0, expense: 0 }
+  );
+  const matrixNetProfit = matrixTotals.revenue - matrixTotals.expense;
 
   return (
-    <div className="flex-1 p-4 sm:p-7 lg:p-8 bg-[#f4f7fc] min-h-screen font-sans text-slate-800 overflow-y-auto pb-24">
-      {/* 1. TOP HEADER & BREADCRUMB */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-slate-200/60 gap-4 mb-6">
+    <div className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 bg-[#f4f7fc] min-h-screen font-sans text-slate-800 overflow-y-auto pb-24 print:bg-white print:p-0">
+      {/* ========================================================================= */}
+      {/* 1. HEADER & MONTH SELECTOR                                                */}
+      {/* ========================================================================= */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-6 border-b border-slate-200/70 gap-4 mb-6 print:hidden">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#258cf4] block mb-1">
-            Trends & Analytics
-          </span>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-950 tracking-tight">
-              Program Overview
-            </h1>
-            <span className="rounded-full bg-blue-50 text-[#258cf4] border border-blue-200/60 px-2.5 py-0.5 text-[11px] font-bold">
-              LIPS-37
+          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+            <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#1677F2] bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200/80">
+              Academy Analytics
+            </span>
+            <span className="text-xs font-semibold text-slate-500 bg-white px-2.5 py-0.5 rounded-full border border-slate-200/80">
+              {inst.name} · {inst.institution_code}
             </span>
           </div>
-          <p className="text-slate-500 text-xs sm:text-sm mt-1 font-medium">
-            Key insights into enrolment, attendance, programme performance and financials for {inst.name || "Little India Public School"}.
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">
+            P&amp;L, Pacing &amp; Break-Even Hub
+          </h1>
+          <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1">
+            Live profitability, 12-session monthly pacing, break-even batch planning, and downloadable P&amp;L statements.
           </p>
         </div>
 
-        {/* Header Right Actions: Date Range & Admin Avatar */}
-        <div className="flex items-center gap-3 self-stretch md:self-auto">
-          {/* Date Range Selector */}
-          <div className="relative">
-            <div className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-xs">
-              <Calendar className="w-4 h-4 text-slate-400" />
-              <select
-                value={dateRange}
-                onChange={(e) => setDateRange(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1"
-              >
-                <option value="aug_2026">1 Aug 2026 – 31 Aug 2026</option>
-                <option value="jul_2026">1 Jul 2026 – 31 Jul 2026</option>
-                <option value="q2_2026">Q2 2026 (Apr – Jun)</option>
-                <option value="fy_2026">Financial Year 2026–27</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Admin Campus Pill */}
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-900 text-white rounded-xl shadow-xs">
-            <div className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center">
-              L
-            </div>
-            <div className="text-left text-[11px] leading-tight">
-              <span className="font-bold block">Admin</span>
-              <span className="text-[10px] text-slate-400">LIPS Mongam</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. GLOBAL FILTERS BAR */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs mb-8">
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <Filter className="w-4 h-4 text-slate-400" />
-          <span>Global Roster Filters:</span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          {/* Sport Filter */}
-          <div className="flex items-center gap-2">
-            <span className="text-slate-400">Sport:</span>
-            <select
-              value={selectedSport}
-              onChange={(e) => setSelectedSport(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+        {/* Month Switcher */}
+        <div className="flex items-center gap-2 flex-wrap bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs self-start lg:self-auto">
+          {(data?.availableMonths || []).map((m) => (
+            <button
+              key={m.month}
+              type="button"
+              onClick={() => setSelectedMonth(m.month)}
+              className={cn(
+                "px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                selectedMonth === m.month
+                  ? "bg-[#1677F2] text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100"
+              )}
             >
-              <option value="all">All Sports ({metrics.totalStudents})</option>
-              <option value="football">Football ({metrics.sports?.football || 38})</option>
-              <option value="khokho">Kho Kho ({metrics.sports?.khokho || 20})</option>
-              <option value="swimming">Swimming ({metrics.sports?.swimming || 14})</option>
-            </select>
-          </div>
-
-          {/* Programme Filter */}
-          <div className="flex items-center gap-2">
-            <span className="text-slate-400">Programme:</span>
-            <select
-              value={selectedProgramme}
-              onChange={(e) => setSelectedProgramme(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-            >
-              <option value="all">All Programmes ({metrics.totalStudents})</option>
-              <option value="scholarship">Scholarship Batch ({metrics.programmes?.scholarship || 41})</option>
-              <option value="standard">Standard Batch ({metrics.programmes?.standard || 31})</option>
-            </select>
-          </div>
+              {m.shortLabel}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* 3. SECTION: ENROLMENT */}
-      <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200/80 shadow-xs mb-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2 mb-6">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">Enrolment</h2>
-            <p className="text-xs text-slate-400">Track student numbers and new registrations.</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          {/* Active Students */}
-          <div className="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex items-center gap-5">
-            <div className="w-14 h-14 rounded-2xl bg-purple-500/10 text-purple-600 flex items-center justify-center shrink-0">
-              <Users className="w-7 h-7" />
-            </div>
-            <div>
-              <span className="text-xs font-semibold text-slate-500 block mb-0.5">Active students</span>
-              <div className="text-3xl font-black text-slate-900">{filteredStudentCount}</div>
-              <p className="text-[11px] text-slate-400 mt-1">Currently active enrolment in Little India PS</p>
-            </div>
-          </div>
-
-          {/* New Registrations */}
-          <div className="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex items-center gap-5">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-              <UserPlus className="w-7 h-7" />
-            </div>
-            <div>
-              <span className="text-xs font-semibold text-slate-500 block mb-0.5">New registrations</span>
-              <div className="text-3xl font-black text-slate-900">72</div>
-              <p className="text-[11px] text-slate-400 mt-1">Students enrolled in official Supabase roster</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. SECTION: ATTENDANCE */}
-      <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200/80 shadow-xs mb-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2 mb-6">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">Attendance</h2>
-            <p className="text-xs text-slate-400">Monitor participation and identify students who need attention.</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
-          <div className="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex items-center gap-5">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-              <Percent className="w-7 h-7" />
-            </div>
-            <div>
-              <span className="text-xs font-semibold text-slate-500 block mb-0.5">Attendance rate</span>
-              <div className="text-3xl font-black text-slate-900">0%</div>
-              <p className="text-[11px] text-slate-400 mt-1">0 sessions logged in Supabase for selected period</p>
-            </div>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex items-center gap-5">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-              <AlertCircle className="w-7 h-7" />
-            </div>
-            <div>
-              <span className="text-xs font-semibold text-slate-500 block mb-0.5">Needs follow-up</span>
-              <div className="text-3xl font-black text-slate-900">0</div>
-              <p className="text-[11px] text-slate-400 mt-1">Students with low attendance or repeated absences</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Authentic Empty Session Notice */}
-        <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-400">
-          Attendance streaks will plot here as coaches schedule training sessions and record attendance.
-        </div>
-      </div>
-
-      {/* 5. SECTION: PROGRAMME COMPARISON */}
-      <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200/80 shadow-xs mb-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2 mb-6">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">Programme comparison</h2>
-            <p className="text-xs text-slate-400">Compare participation, attendance and assessment coverage across programmes.</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
-          <div className="p-5 rounded-2xl bg-amber-50/50 border border-amber-200/80 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-              <Award className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-amber-800 uppercase tracking-wider block">Scholarship Batch</span>
-              <div className="text-2xl font-black text-amber-950">{metrics.programmes?.scholarship || 41}</div>
-              <p className="text-[11px] text-amber-700">Active students with full scholarship support</p>
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-blue-50/50 border border-blue-200/80 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
-              <Sparkles className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-blue-800 uppercase tracking-wider block">Standard Batch</span>
-              <div className="text-2xl font-black text-blue-950">{metrics.programmes?.standard || 31}</div>
-              <p className="text-[11px] text-blue-700">Enrolled regular academy athletes</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Comparison by sport table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left text-slate-700">
-            <thead className="bg-slate-50 text-[11px] uppercase font-bold text-slate-400 border-y border-slate-200">
-              <tr>
-                <th className="py-2.5 px-3">SPORT</th>
-                <th className="py-2.5 px-3">SCHOLARSHIP BATCH</th>
-                <th className="py-2.5 px-3">STANDARD BATCH</th>
-                <th className="py-2.5 px-3">TOTAL ATHLETES</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
-              <tr className="hover:bg-slate-50/50">
-                <td className="py-2.5 px-3 font-bold text-slate-900 flex items-center gap-2">
-                  <span>⚽</span> Football
-                </td>
-                <td className="py-2.5 px-3">22</td>
-                <td className="py-2.5 px-3">16</td>
-                <td className="py-2.5 px-3 font-bold text-slate-900">38</td>
-              </tr>
-              <tr className="hover:bg-slate-50/50">
-                <td className="py-2.5 px-3 font-bold text-slate-900 flex items-center gap-2">
-                  <span>🏃</span> Kho Kho
-                </td>
-                <td className="py-2.5 px-3">11</td>
-                <td className="py-2.5 px-3">9</td>
-                <td className="py-2.5 px-3 font-bold text-slate-900">20</td>
-              </tr>
-              <tr className="hover:bg-slate-50/50">
-                <td className="py-2.5 px-3 font-bold text-slate-900 flex items-center gap-2">
-                  <span>🏊</span> Swimming
-                </td>
-                <td className="py-2.5 px-3">8</td>
-                <td className="py-2.5 px-3">6</td>
-                <td className="py-2.5 px-3 font-bold text-slate-900">14</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 6. SECTION: FEE COLLECTION (FINANCIAL TRENDS) */}
-      <div className="relative bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-xs mb-8">
-        {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-slate-100 gap-4 mb-6">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">Fee collection</h2>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Financial Trends
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Monitor fee collection and outstanding payments for Little India Public School.
-            </p>
-          </div>
-
-          {/* Section-Level Filters */}
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            {/* Sport Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 font-medium">Sport:</span>
-              <select
-                value={feeSportFilter}
-                onChange={(e) => setFeeSportFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value="all">All Sports</option>
-                <option value="football">Football</option>
-                <option value="khokho">Kho Kho</option>
-                <option value="swimming">Swimming</option>
-              </select>
-            </div>
-
-            {/* Programme Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 font-medium">Programme:</span>
-              <select
-                value={feeProgrammeFilter}
-                onChange={(e) => setFeeProgrammeFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value="all">All Programmes</option>
-                <option value="scholarship">Scholarship Batch</option>
-                <option value="standard">Standard Batch</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* 6.1 Top 3 KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          {/* 1. Fees Collected */}
-          <div className="p-5 rounded-2xl bg-emerald-50/40 border border-emerald-100 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                <Wallet className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-slate-500 block">Fees collected</span>
-                <div className="text-2xl font-black text-slate-900 tracking-tight">₹ 0</div>
-                <p className="text-[11px] text-slate-400 mt-0.5">Selected period</p>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Outstanding Fees */}
-          <div className="p-5 rounded-2xl bg-rose-50/40 border border-rose-100 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
-                <Receipt className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-slate-500 block">Outstanding fees</span>
-                <div className="text-2xl font-black text-slate-900 tracking-tight">₹ 0</div>
-                <p className="text-[11px] text-slate-400 mt-0.5">Unpaid amount due</p>
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Collection Rate */}
-          <div className="p-5 rounded-2xl bg-blue-50/40 border border-blue-100 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
-                <Percent className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-slate-500 block">Collection rate</span>
-                <div className="text-2xl font-black text-slate-900 tracking-tight">0%</div>
-                <p className="text-[11px] text-slate-400 mt-0.5">Amount collected ÷ total fees due</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 6.2 Bottom 2 Panels: Monthly Collection Trend & Collection by Sport */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-6">
-          {/* Monthly Collection Trend */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Monthly collection trend</h3>
-                <p className="text-[11px] text-slate-400">Comparing collections across months</p>
-              </div>
-              <div className="flex items-center gap-3 text-[11px]">
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-600"></span> Collected
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-200"></span> Outstanding
-                </span>
-              </div>
-            </div>
-
-            {/* Empty trend visualization */}
-            <div className="h-48 flex items-end justify-between gap-4 pt-6 px-4 pb-2 border-b border-slate-200 text-xs text-slate-400">
-              {["Apr", "May", "Jun", "Jul", "Aug"].map((month) => (
-                <div key={month} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
-                  <div className="w-full max-w-[36px] bg-slate-200/70 rounded-t h-4 transition-all"></div>
-                  <span className="text-[11px] font-semibold text-slate-500">{month}</span>
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-between text-[10px] text-slate-400 pt-1 px-2 font-mono">
-              <span>₹ 0 baseline</span>
-              <span>No dated fee transactions recorded</span>
-            </div>
-          </div>
-
-          {/* Collection by Sport */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
-            <div className="mb-4">
-              <h3 className="text-sm font-bold text-slate-900">Collection by sport</h3>
-              <p className="text-[11px] text-slate-400">Fees collected and outstanding across disciplines</p>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left text-slate-700">
-                <thead className="bg-white text-[10px] uppercase font-bold text-slate-400 border-y border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-2">SPORT</th>
-                    <th className="py-2.5 px-2">FEES COLLECTED</th>
-                    <th className="py-2.5 px-2">OUTSTANDING</th>
-                    <th className="py-2.5 px-2">COLLECTION RATE</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/80 font-medium">
-                  <tr className="hover:bg-white/60">
-                    <td className="py-2.5 px-2 font-bold text-slate-900 flex items-center gap-1.5">
-                      <span>⚽</span> Football ({metrics.sports?.football || 38})
-                    </td>
-                    <td className="py-2.5 px-2 font-mono">₹ 0</td>
-                    <td className="py-2.5 px-2 font-mono">₹ 0</td>
-                    <td className="py-2.5 px-2 font-bold text-slate-400">0%</td>
-                  </tr>
-                  <tr className="hover:bg-white/60">
-                    <td className="py-2.5 px-2 font-bold text-slate-900 flex items-center gap-1.5">
-                      <span>🏃</span> Kho Kho ({metrics.sports?.khokho || 20})
-                    </td>
-                    <td className="py-2.5 px-2 font-mono">₹ 0</td>
-                    <td className="py-2.5 px-2 font-mono">₹ 0</td>
-                    <td className="py-2.5 px-2 font-bold text-slate-400">0%</td>
-                  </tr>
-                  <tr className="hover:bg-white/60">
-                    <td className="py-2.5 px-2 font-bold text-slate-900 flex items-center gap-1.5">
-                      <span>🏊</span> Swimming ({metrics.sports?.swimming || 14})
-                    </td>
-                    <td className="py-2.5 px-2 font-mono">₹ 0</td>
-                    <td className="py-2.5 px-2 font-mono">₹ 0</td>
-                    <td className="py-2.5 px-2 font-bold text-slate-400">0%</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        {/* 6.3 CLEAR "FINANCIAL DATA NOT CONFIGURED" EMPTY STATE & AUDIT NOTICE */}
-        {!isFinancialConfigured && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 sm:p-6 text-slate-800">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-amber-200/70">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-amber-500/15 text-amber-800 rounded-xl">
-                  <ShieldAlert className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Financial Data Not Configured in Database
-                  </h3>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Actual payment transactions and billing schedules have not yet been configured for Little India Public School.
-                  </p>
-                </div>
-              </div>
-
+      {/* ========================================================================= */}
+      {/* 2. FOCUSED 3-TAB NAVIGATION                                               */}
+      {/* ========================================================================= */}
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6 print:hidden">
+        <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+          {[
+            { id: "overview", label: "P&L & 12-Session Pacing", icon: BarChart3 },
+            { id: "breakeven", label: "Batch Break-Even Calculator", icon: Calculator },
+            { id: "statement", label: "Monthly P&L Statement (Export)", icon: FileSpreadsheet },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
               <button
-                onClick={() => setShowSchemaDetails(!showSchemaDetails)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-amber-100/60 border border-amber-300 text-amber-900 text-xs font-bold rounded-xl transition-all shadow-2xs shrink-0"
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer",
+                  activeTab === tab.id
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                )}
               >
-                <FileCode2 className="w-4 h-4 text-amber-700" />
-                <span>{showSchemaDetails ? "Hide Requirements" : "Inspect Missing Tables"}</span>
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <Link
+          href="/admin/expenses"
+          className="text-xs font-bold text-[#1677F2] hover:underline inline-flex items-center gap-1"
+        >
+          <span>Edit Rates ({formatINR(rates.coachSessionFee)}/sess · {formatINR(rates.refreshmentPerStudent)}/student)</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* TAB 1: P&L TREND + SPORT PROFITABILITY + 12-SESSION PACING                */}
+      {/* ========================================================================= */}
+      {activeTab === "overview" && (
+        <div className="space-y-8">
+          {/* Top 4 Live KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Revenue Collected ({data?.selectedMonthLabel})
+              </span>
+              <div className="text-2xl sm:text-3xl font-black text-emerald-600 mt-2">
+                {formatINR(summary.revenueCollected)}
+              </div>
+              <div className="text-xs text-slate-500 mt-2 pt-2 border-t border-slate-100 flex justify-between">
+                <span>Billed / Demanded:</span>
+                <strong className="text-slate-800">{formatINR(summary.revenueDemanded)}</strong>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Total Expense ({summary.totalSessions || 0} Sessions)
+              </span>
+              <div className="text-2xl sm:text-3xl font-black text-slate-950 mt-2">
+                {formatINR(summary.totalExpense)}
+              </div>
+              <div className="text-xs text-slate-500 mt-2 pt-2 border-t border-slate-100 flex justify-between">
+                <span>Coach: {formatINR(summary.totalCoachFees)}</span>
+                <span>Ref: {formatINR(summary.totalRefreshmentCost)}</span>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Net Profit (Billed vs. Expense)
+              </span>
+              <div
+                className={cn(
+                  "text-2xl sm:text-3xl font-black mt-2",
+                  (summary.netProfitDemanded || 0) >= 0 ? "text-emerald-600" : "text-rose-600"
+                )}
+              >
+                {formatINR(summary.netProfitDemanded, true)}
+              </div>
+              <div className="text-xs text-slate-500 mt-2 pt-2 border-t border-slate-100 flex justify-between">
+                <span>Cash Net (Collected):</span>
+                <strong
+                  className={cn(
+                    (summary.netProfitCollected || 0) >= 0 ? "text-emerald-700" : "text-rose-600"
+                  )}
+                >
+                  {formatINR(summary.netProfitCollected, true)}
+                </strong>
+              </div>
+            </div>
+
+            <div className="bg-slate-900 text-white rounded-2xl border border-slate-800 p-5 shadow-2xs">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Next Month 12-Sess Forecast
+              </span>
+              {(() => {
+                const fc = pnlTrend.find((m) => m.isForecast);
+                return (
+                  <>
+                    <div
+                      className={cn(
+                        "text-2xl sm:text-3xl font-black mt-2",
+                        (fc?.netProfitDemanded || 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+                      )}
+                    >
+                      {formatINR(fc?.netProfitDemanded || 0, true)}
+                    </div>
+                    <div className="text-xs text-slate-300 mt-2 pt-2 border-t border-white/10 flex justify-between">
+                      <span>Rev: {formatINR(fc?.revenueDemanded || 0)}</span>
+                      <span>Exp: {formatINR(fc?.totalExpense || 0)}</span>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+
+          {/* 1. MONTHLY P&L TREND CHART (Sep → Oct → Nov → Dec Forecast) */}
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-6 border-b border-slate-100">
+              <div>
+                <h2 className="text-base sm:text-lg font-black text-slate-900">
+                  Monthly Profit &amp; Loss (P&amp;L) Trend
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Comparing Billed/Collected Revenue vs. Total Operating Expense (Coaches + Refreshments) + Next Month 12-Session Forecast.
+                </p>
+              </div>
+              <div className="flex items-center gap-4 text-[11px] font-bold">
+                <span className="flex items-center gap-1.5 text-slate-600">
+                  <span className="w-3 h-3 rounded-sm bg-emerald-500 inline-block" /> Billed / Expected Revenue
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-600">
+                  <span className="w-3 h-3 rounded-sm bg-[#1677F2] inline-block" /> Cash Collected
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-600">
+                  <span className="w-3 h-3 rounded-sm bg-rose-500 inline-block" /> Total Expense
+                </span>
+              </div>
+            </div>
+
+            {/* Responsive Grouped Bar Chart + Net P&L Badges */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {pnlTrend.map((m) => {
+                const revBarH = Math.max(4, Math.round(((m.revenueDemanded || 0) / maxChartVal) * 140));
+                const colBarH = Math.max(4, Math.round(((m.revenueCollected || 0) / maxChartVal) * 140));
+                const expBarH = Math.max(4, Math.round(((m.totalExpense || 0) / maxChartVal) * 140));
+                const netVal = m.isForecast ? m.netProfitDemanded : m.netProfitDemanded;
+                const isSelected = !m.isForecast && m.month === selectedMonth;
+
+                return (
+                  <div
+                    key={m.month}
+                    onClick={() => !m.isForecast && setSelectedMonth(m.month)}
+                    className={cn(
+                      "rounded-2xl border p-4 flex flex-col justify-between transition-all",
+                      m.isForecast
+                        ? "bg-slate-900 text-white border-slate-800"
+                        : isSelected
+                        ? "bg-blue-50/40 border-[#1677F2] ring-1 ring-[#1677F2]/30 cursor-pointer"
+                        : "bg-slate-50/50 border-slate-200/80 hover:border-slate-300 cursor-pointer"
+                    )}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <div className={cn("text-sm font-black", m.isForecast ? "text-white" : "text-slate-900")}>
+                          {m.shortLabel}
+                        </div>
+                        <div className={cn("text-[11px]", m.isForecast ? "text-slate-400" : "text-slate-500")}>
+                          {m.totalSessions} Sessions
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          "text-[11px] font-black px-2.5 py-1 rounded-full border",
+                          netVal >= 0
+                            ? m.isForecast
+                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : m.isForecast
+                            ? "bg-rose-500/20 text-rose-300 border-rose-400/30"
+                            : "bg-rose-50 text-rose-700 border-rose-200"
+                        )}
+                      >
+                        {formatINR(netVal, true)}
+                      </span>
+                    </div>
+
+                    {/* Vertical Bars */}
+                    <div className="h-[160px] flex items-end justify-around gap-3 pt-4 pb-2 border-b border-slate-200/30">
+                      <div className="flex flex-col items-center gap-1 flex-1">
+                        <span className={cn("text-[10px] font-mono font-bold", m.isForecast ? "text-emerald-300" : "text-emerald-700")}>
+                          {m.revenueDemanded > 0 ? `${Math.round(m.revenueDemanded / 1000)}k` : "0"}
+                        </span>
+                        <div
+                          className="w-full max-w-[34px] rounded-t-lg bg-emerald-500 transition-all duration-300"
+                          style={{ height: `${revBarH}px` }}
+                          title={`Billed/Expected Revenue: ${formatINR(m.revenueDemanded)}`}
+                        />
+                        <span className={cn("text-[9px] font-bold uppercase", m.isForecast ? "text-slate-400" : "text-slate-400")}>
+                          Rev
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-center gap-1 flex-1">
+                        <span className={cn("text-[10px] font-mono font-bold", m.isForecast ? "text-blue-300" : "text-[#1677F2]")}>
+                          {m.revenueCollected > 0 ? `${Math.round(m.revenueCollected / 1000)}k` : "0"}
+                        </span>
+                        <div
+                          className="w-full max-w-[34px] rounded-t-lg bg-[#1677F2] transition-all duration-300"
+                          style={{ height: `${colBarH}px` }}
+                          title={`Cash Collected: ${formatINR(m.revenueCollected)}`}
+                        />
+                        <span className={cn("text-[9px] font-bold uppercase", m.isForecast ? "text-slate-400" : "text-slate-400")}>
+                          Cash
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-center gap-1 flex-1">
+                        <span className={cn("text-[10px] font-mono font-bold", m.isForecast ? "text-rose-300" : "text-rose-600")}>
+                          {m.totalExpense > 0 ? `${Math.round(m.totalExpense / 1000)}k` : "0"}
+                        </span>
+                        <div
+                          className="w-full max-w-[34px] rounded-t-lg bg-rose-500 transition-all duration-300"
+                          style={{ height: `${expBarH}px` }}
+                          title={`Total Expense: ${formatINR(m.totalExpense)}`}
+                        />
+                        <span className={cn("text-[9px] font-bold uppercase", m.isForecast ? "text-slate-400" : "text-slate-400")}>
+                          Exp
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Exact Numbers Footer */}
+                    <div className={cn("mt-3 space-y-1 text-[11px]", m.isForecast ? "text-slate-300" : "text-slate-600")}>
+                      <div className="flex justify-between">
+                        <span>Revenue:</span>
+                        <strong className={m.isForecast ? "text-white" : "text-slate-900"}>
+                          {formatINR(m.revenueDemanded)}
+                        </strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Expense:</span>
+                        <strong className={m.isForecast ? "text-rose-300" : "text-rose-600"}>
+                          {formatINR(m.totalExpense)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. SPORT-BY-SPORT PROFITABILITY MATRIX + 3. MONTHLY 12-SESSION PACING */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            {/* Sport-by-Sport Profitability Matrix (7 cols) */}
+            <div className="xl:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col justify-between">
+              <div>
+                <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-black text-slate-900">
+                      Sport-by-Sport Profitability Matrix
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Live unit economics per sport — shows exact profit or paying kids needed to break even.
+                    </p>
+                  </div>
+
+                  {/* Mode Toggle: 12-Session Full Month vs Actual Month */}
+                  <div className="flex items-center bg-slate-100 p-1 rounded-xl self-start">
+                    <button
+                      type="button"
+                      onClick={() => setMatrixMode("forecast12")}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer",
+                        matrixMode === "forecast12"
+                          ? "bg-white text-slate-950 shadow-2xs"
+                          : "text-slate-500 hover:text-slate-800"
+                      )}
+                    >
+                      12-Session Projection
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMatrixMode("actual")}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer",
+                        matrixMode === "actual"
+                          ? "bg-white text-slate-950 shadow-2xs"
+                          : "text-slate-500 hover:text-slate-800"
+                      )}
+                    >
+                      Actual ({data?.selectedMonthLabel})
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <th className="py-3 px-5">Sport</th>
+                        <th className="py-3 px-3 text-center">Sessions</th>
+                        <th className="py-3 px-3 text-right">Revenue</th>
+                        <th className="py-3 px-3 text-right">Expense</th>
+                        <th className="py-3 px-5 text-right">Net Profit / Break-Even</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {matrixRows.map((row) => {
+                        const meta = SPORT_META[row.sport] || SPORT_META.football;
+                        const net =
+                          matrixMode === "forecast12"
+                            ? row.netProfit
+                            : row.netProfitExpected;
+                        const isProfit = net >= 0;
+
+                        return (
+                          <tr key={row.sport} className="hover:bg-slate-50/70">
+                            <td className="py-4 px-5">
+                              <span
+                                className={cn(
+                                  "text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1.5",
+                                  meta.badge
+                                )}
+                              >
+                                {meta.icon} {meta.label}
+                              </span>
+                              <div className="text-[11px] text-slate-400 mt-1">
+                                {row.standardStudents} Paid ({formatINR(row.monthlyFeeRate)}) ·{" "}
+                                {row.scholarshipStudents} Schol
+                              </div>
+                            </td>
+                            <td className="py-4 px-3 text-center font-mono font-black text-slate-900">
+                              {row.sessions}
+                            </td>
+                            <td className="py-4 px-3 text-right font-mono font-bold text-slate-900">
+                              {formatINR(row.expectedRevenue)}
+                            </td>
+                            <td className="py-4 px-3 text-right font-mono">
+                              <div className="font-bold text-slate-800">{formatINR(row.totalExpense)}</div>
+                              <div className="text-[10px] text-slate-400">
+                                {formatINR(row.coachFees)} + {formatINR(row.refreshmentCost)}
+                              </div>
+                            </td>
+                            <td className="py-4 px-5 text-right">
+                              <div
+                                className={cn(
+                                  "font-mono font-black text-sm",
+                                  isProfit ? "text-emerald-600" : "text-rose-600"
+                                )}
+                              >
+                                {formatINR(net, true)}
+                              </div>
+                              {isProfit ? (
+                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                  Profitable
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                                  Needs +{row.extraPayingKidsNeeded} paying kids
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+
+                      {/* Academy Net Total Row */}
+                      <tr className="bg-slate-900 text-white font-bold">
+                        <td className="py-4 px-5 text-xs font-black uppercase tracking-wider">
+                          Academy Net Total
+                        </td>
+                        <td className="py-4 px-3 text-center font-mono font-black">
+                          {matrixTotals.sessions}
+                        </td>
+                        <td className="py-4 px-3 text-right font-mono">
+                          {formatINR(matrixTotals.revenue)}
+                        </td>
+                        <td className="py-4 px-3 text-right font-mono text-slate-300">
+                          {formatINR(matrixTotals.expense)}
+                        </td>
+                        <td
+                          className={cn(
+                            "py-4 px-5 text-right font-mono text-sm font-black",
+                            matrixNetProfit >= 0 ? "text-emerald-400" : "text-rose-400"
+                          )}
+                        >
+                          {formatINR(matrixNetProfit, true)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* Monthly Target Pacing — 12 Sessions / Month Tracker (5 cols) */}
+            <div className="xl:col-span-5 bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+                  <div>
+                    <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                      <Target className="w-4 h-4 text-[#1677F2]" />
+                      Monthly Target Pacing (12 Sessions)
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {data?.selectedMonthLabel} progress per coach / batch
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 bg-slate-50 border border-slate-200/80 px-3 py-1.5 rounded-xl">
+                    <div className="text-sm font-black text-slate-900">
+                      {pacing.daysRemaining} {pacing.daysRemaining === 1 ? "Day" : "Days"}
+                    </div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">
+                      Left in Month
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {pacing.batches.map((b) => {
+                    const meta = SPORT_META[b.sport] || SPORT_META.football;
+                    return (
+                      <div
+                        key={b.id}
+                        className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/40"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <div>
+                            <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                              <span>{meta.icon}</span>
+                              <span>{b.label}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {b.coachName} · {b.batchBadge}
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <div className="text-sm font-black font-mono text-slate-900">
+                              {b.completed} / {b.target}
+                            </div>
+                            <span
+                              className={cn(
+                                "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border",
+                                b.status === "completed"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : b.status === "behind"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-blue-50 text-[#1677F2] border-blue-200"
+                              )}
+                            >
+                              {b.status === "completed"
+                                ? "Target Met"
+                                : b.status === "behind"
+                                ? `${b.remaining} left (Behind)`
+                                : `${b.remaining} left`}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
+                          <div
+                            className={cn("h-full rounded-full transition-all duration-500", meta.bar)}
+                            style={{ width: `${b.percentage}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Expected pace by Day {pacing.currentDay}:</span>
+                <strong className="text-slate-800">
+                  ~{pacing.expectedSessionsByToday} / {pacing.targetSessions} sessions
+                </strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 2: BATCH & EVENT BREAK-EVEN CALCULATOR                                */}
+      {/* ========================================================================= */}
+      {activeTab === "breakeven" && <BatchBreakEvenCalculator />}
+
+      {/* ========================================================================= */}
+      {/* TAB 3: MONTHLY P&L & FEE COLLECTION STATEMENT (PDF / CSV EXPORT)          */}
+      {/* ========================================================================= */}
+      {activeTab === "statement" && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden print:border-none print:shadow-none">
+          {/* Statement Header & Export Buttons */}
+          <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/70 print:bg-white">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#1677F2]">
+                Executive Financial Statement
+              </span>
+              <h2 className="text-xl font-black text-slate-950 mt-0.5">
+                {inst.name} — {data?.selectedMonthLabel} P&amp;L Statement
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Revenue collected, pending dues, coach session fees, student refreshments, and net profit.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 print:hidden">
+              <button
+                type="button"
+                onClick={handleDownloadStatementCSV}
+                className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print / Save PDF</span>
               </button>
             </div>
+          </div>
 
-            <div className="pt-4 space-y-3 text-xs text-slate-600 leading-relaxed">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-3.5 rounded-xl bg-white border border-amber-200/80">
-                  <span className="font-bold text-slate-900 block mb-1">
-                    ✓ Data Integrity Constraint Enforced
-                  </span>
-                  <p className="text-[11px] text-slate-600">
-                    Per technical constraints, financial figures are never hardcoded or computed from student tags alone. Scholarship Batch students ({metrics.programmes?.scholarship || 41} athletes) are strictly treated as non-fee-paying unless an explicit billing invoice is registered.
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-white border border-amber-200/80">
-                  <span className="font-bold text-slate-900 block mb-1">
-                    ✓ Double-Counting Protection
-                  </span>
-                  <p className="text-[11px] text-slate-600">
-                    When payment tables are established, partial payments, multiple transactions against the same invoice, and fee waivers will be calculated with unique ledger IDs to prevent duplicates.
-                  </p>
+          <div className="p-6 space-y-8">
+            {/* Summary Line Items */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Income Block */}
+              <div className="p-5 rounded-2xl border border-emerald-200/80 bg-emerald-50/30 space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                  1. Fee Revenue ({data?.selectedMonthLabel})
+                </h3>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Total Fee Demanded (Billed)</span>
+                    <strong className="font-mono text-slate-900">{formatINR(summary.revenueDemanded)}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Total Fee Collected (Cash Received)</span>
+                    <strong className="font-mono text-emerald-700">{formatINR(summary.revenueCollected)}</strong>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-emerald-200/70">
+                    <span className="text-slate-600 font-semibold">Pending Fee Dues</span>
+                    <strong className="font-mono text-amber-700">{formatINR(summary.pendingDues)}</strong>
+                  </div>
                 </div>
               </div>
 
-              {/* Collapsible Requirements Details */}
-              {showSchemaDetails && (
-                <div className="mt-4 pt-4 border-t border-amber-200/80 space-y-3 animate-in fade-in">
-                  <div className="flex items-center gap-2 font-bold text-slate-900">
-                    <Database className="w-4 h-4 text-emerald-600" />
-                    <span>Database Schema Specifications Awaiting Administrative Approval:</span>
+              {/* Expense Block */}
+              <div className="p-5 rounded-2xl border border-rose-200/80 bg-rose-50/30 space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-800">
+                  2. Operating Expenses ({summary.totalSessions || 0} Sessions)
+                </h3>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">
+                      Coach Session Fees ({summary.totalSessions || 0} × {formatINR(rates.coachSessionFee)})
+                    </span>
+                    <strong className="font-mono text-slate-900">{formatINR(summary.totalCoachFees)}</strong>
                   </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {missingTables.map((item, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-white/90 border border-slate-200 font-mono text-[11px]">
-                        <span className="font-bold text-emerald-700 text-xs block mb-1 font-sans">
-                          table: {item.table}
-                        </span>
-                        <p className="text-[10px] text-slate-600 font-sans mb-2">{item.purpose}</p>
-                        <span className="text-[9px] text-slate-400 block uppercase font-sans font-bold">Required Columns:</span>
-                        <p className="text-[10px] text-slate-700 truncate">{item.columns.join(", ")}</p>
-                      </div>
-                    ))}
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">
+                      Student Refreshments ({summary.totalBatchSlots || 0} slots × {formatINR(rates.refreshmentPerStudent)})
+                    </span>
+                    <strong className="font-mono text-slate-900">{formatINR(summary.totalRefreshmentCost)}</strong>
                   </div>
-
-                  <p className="text-[11px] text-slate-500 italic mt-2">
-                    Note: In accordance with project security and technical constraints, no database migrations or dummy transactions were executed. Once backend tables are provisioned, this page will automatically aggregate and display verified payments.
-                  </p>
+                  <div className="flex justify-between pt-2 border-t border-rose-200/70">
+                    <span className="text-slate-700 font-bold">Total Operating Expense</span>
+                    <strong className="font-mono text-rose-700">{formatINR(summary.totalExpense)}</strong>
+                  </div>
                 </div>
-              )}
+              </div>
+            </div>
+
+            {/* Net Profit Banner */}
+            <div className="p-5 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                  Net Profit / Loss — {data?.selectedMonthLabel}
+                </div>
+                <div className="text-xs text-slate-300 mt-0.5">
+                  Calculated on both Billed Revenue basis and Actual Cash Collected basis
+                </div>
+              </div>
+              <div className="flex items-center gap-6 text-right">
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Billed Basis</div>
+                  <div
+                    className={cn(
+                      "text-xl font-black font-mono",
+                      (summary.netProfitDemanded || 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+                    )}
+                  >
+                    {formatINR(summary.netProfitDemanded, true)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Cash Collected Basis</div>
+                  <div
+                    className={cn(
+                      "text-xl font-black font-mono",
+                      (summary.netProfitCollected || 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+                    )}
+                  >
+                    {formatINR(summary.netProfitCollected, true)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Coach Payout Schedule */}
+            <div>
+              <h3 className="text-sm font-black text-slate-900 mb-3">
+                3. Coach Session Payout Summary ({data?.selectedMonthLabel})
+              </h3>
+              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                      <th className="py-3 px-4">Coach Name</th>
+                      <th className="py-3 px-4 text-center">Sessions Taken</th>
+                      <th className="py-3 px-4 text-right">Coach Fee Payable</th>
+                      <th className="py-3 px-4 text-right">Refreshment Cost</th>
+                      <th className="py-3 px-4 text-right">Total Session Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {coachBreakdown.map((c) => (
+                      <tr key={c.coach_id || "unassigned"}>
+                        <td className="py-3 px-4 font-bold text-slate-900">{c.coach_name}</td>
+                        <td className="py-3 px-4 text-center font-mono font-bold">{c.sessions}</td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-[#1677F2]">
+                          {formatINR(c.coachFees)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-amber-700">
+                          {formatINR(c.refreshmentCost)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-black text-slate-900">
+                          {formatINR(c.totalExpense)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

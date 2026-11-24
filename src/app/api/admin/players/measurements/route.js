@@ -1,35 +1,72 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireTenantAuth, getAdminSupabase, STAFF_ROLES } from "@/lib/server/authContext";
 
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
+const MEASURED_CODES = [
+  "height_cm",
+  "weight_kg",
+  "bmi",
+  "sprint_20m",
+  "agility_t_test",
+  "endurance_level",
+  "endurance_distance",
+  "strength_pushups",
+  "strength_core_hold",
+  "dribbling",
+  "passing",
+  "speed",
+  "stamina",
+  "tackle",
+  "ball_control",
+  "shoot",
+  "strength",
+  "acceleration",
+];
+
+/**
+ * Dynamically resolves assessment_parameters UUIDs for the target school (multi-tenant safe)
+ */
+async function resolveParamMapForSchool(supabase, schoolId) {
+  const { data: params } = await supabase
+    .from("assessment_parameters")
+    .select("id, code, school_id")
+    .in("code", MEASURED_CODES)
+    .or(`school_id.eq.${schoolId},school_id.is.null`);
+
+  const map = {};
+  // Prefer institution-specific parameter if both global (school_id IS NULL) and school-specific exist
+  (params || []).forEach((p) => {
+    if (!map[p.code] || p.school_id === schoolId) {
+      map[p.code] = p.id;
+    }
   });
+  return map;
 }
-
-// Assessment parameter IDs configured in Supabase
-const PARAM_IDS = {
-  height_cm: "4e0cbf0f-b6f9-407f-a9d8-5b67fac5b5b1",
-  weight_kg: "551ad2cb-4c57-4ba5-ae04-84ce90dddc67",
-  bmi: "4274b141-bf7c-4848-974c-870b95d54074",
-  sprint_20m: "6932d521-0681-453a-a443-bc80dd539730",
-  agility_t_test: "d4b7a4d3-0880-41c3-ac54-f6ad5050de4f",
-  endurance_level: "76ff528e-1b3b-482f-a703-b5c522f3fcdc",
-  endurance_distance: "215bdab0-bfc1-4baf-b017-e974a0d1c4dd",
-  strength_pushups: "ea0564d9-1995-477b-9c4a-ff1f31e75ea0",
-  strength_core_hold: "b03d324f-ac03-494e-804b-abd4b2dc5dfc",
-};
 
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const playerId = searchParams.get("player_id");
 
     if (!playerId) {
       return NextResponse.json({ error: "player_id is required" }, { status: 400 });
+    }
+
+    // Verify player belongs to caller's institution
+    const { data: ownedPlayer } = await supabase
+      .from("players")
+      .select("id")
+      .eq("id", playerId)
+      .eq("school_id", context.schoolId)
+      .maybeSingle();
+
+    if (!ownedPlayer) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 });
     }
 
     const { data: results, error } = await supabase
@@ -39,27 +76,33 @@ export async function GET(request) {
       .order("recorded_at", { ascending: false });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to fetch measurements" }, { status: 500 });
     }
 
     return NextResponse.json({ data: results || [] });
   } catch (err) {
-    return NextResponse.json({ error: err.message || "Failed to fetch measurements" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to fetch measurements" }, { status: 500 });
   }
 }
 
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const body = await request.json();
 
-    // Support single player payload or batch items array
     const items = Array.isArray(body.items) ? body.items : [body];
-
     if (!items.length) {
       return NextResponse.json({ error: "No measurement data provided" }, { status: 400 });
     }
 
+    // Multi-tenant dynamic lookup of assessment_parameters for this school
+    const paramIdsByCode = await resolveParamMapForSchool(supabase, schoolId);
     const recordedResults = [];
 
     for (const item of items) {
@@ -73,6 +116,15 @@ export async function POST(request) {
         endurance_distance,
         strength_pushups,
         strength_core_hold,
+        dribbling,
+        passing,
+        speed,
+        stamina,
+        tackle,
+        ball_control,
+        shoot,
+        strength,
+        acceleration,
         measurement_date,
         coach_id,
         notes,
@@ -80,20 +132,19 @@ export async function POST(request) {
 
       if (!player_id) continue;
 
-      // 1. Fetch player to get school_id and primary_sport
+      // 1. Verify player exists AND strictly belongs to caller's institution
       const { data: player, error: pErr } = await supabase
         .from("players")
         .select("id, school_id, primary_sport, name")
         .eq("id", player_id)
-        .single();
+        .eq("school_id", schoolId)
+        .maybeSingle();
 
       if (pErr || !player) {
-        console.error("Player lookup failed:", pErr);
         continue;
       }
 
       const dateStr = measurement_date || new Date().toISOString().split("T")[0];
-      const schoolId = player.school_id;
       const sport = player.primary_sport || "football";
 
       // 2. Find or create an assessment_event for this date & school
@@ -115,9 +166,9 @@ export async function POST(request) {
           .from("assessment_events")
           .insert({
             school_id: schoolId,
-            coach_id: coach_id || null,
+            coach_id: coach_id || context.coachId || null,
             event_date: dateStr,
-            sport: sport,
+            sport,
             title: eventTitle,
             notes: notes || "Recorded via Student Profile Measurement Form",
           })
@@ -125,45 +176,55 @@ export async function POST(request) {
           .single();
 
         if (evErr) {
-          return NextResponse.json({ error: "Failed to create assessment event: " + evErr.message }, { status: 500 });
+          return NextResponse.json({ error: "Failed to create assessment event" }, { status: 500 });
         }
         eventId = newEvent.id;
       }
 
-      // 3. Prepare parameters to insert
+      // 3. Prepare parameters to insert using dynamic school parameter IDs
       const rowsToInsert = [];
+      const effectiveCoachId = coach_id || context.coachId || null;
 
-      const parsedHeight = height_cm !== undefined && height_cm !== null && height_cm !== "" ? parseFloat(height_cm) : null;
-      const parsedWeight = weight_kg !== undefined && weight_kg !== null && weight_kg !== "" ? parseFloat(weight_kg) : null;
+      const parsedHeight =
+        height_cm !== undefined && height_cm !== null && height_cm !== ""
+          ? parseFloat(height_cm)
+          : null;
+      const parsedWeight =
+        weight_kg !== undefined && weight_kg !== null && weight_kg !== ""
+          ? parseFloat(weight_kg)
+          : null;
 
-      // Height
-      if (parsedHeight !== null && !isNaN(parsedHeight)) {
+      if (parsedHeight !== null && !isNaN(parsedHeight) && paramIdsByCode.height_cm) {
         rowsToInsert.push({
           event_id: eventId,
           player_id: player.id,
-          parameter_id: PARAM_IDS.height_cm,
+          parameter_id: paramIdsByCode.height_cm,
           metric_value: parsedHeight,
-          coach_id: coach_id || null,
+          coach_id: effectiveCoachId,
           is_valid: true,
           recorded_at: new Date().toISOString(),
         });
       }
 
-      // Weight
-      if (parsedWeight !== null && !isNaN(parsedWeight)) {
+      if (parsedWeight !== null && !isNaN(parsedWeight) && paramIdsByCode.weight_kg) {
         rowsToInsert.push({
           event_id: eventId,
           player_id: player.id,
-          parameter_id: PARAM_IDS.weight_kg,
+          parameter_id: paramIdsByCode.weight_kg,
           metric_value: parsedWeight,
-          coach_id: coach_id || null,
+          coach_id: effectiveCoachId,
           is_valid: true,
           recorded_at: new Date().toISOString(),
         });
       }
 
-      // BMI
-      if (parsedHeight !== null && parsedWeight !== null && parsedHeight > 0 && parsedWeight > 0) {
+      if (
+        parsedHeight !== null &&
+        parsedWeight !== null &&
+        parsedHeight > 0 &&
+        parsedWeight > 0 &&
+        paramIdsByCode.bmi
+      ) {
         const heightM = parsedHeight / 100;
         const bmiVal = parseFloat((parsedWeight / (heightM * heightM)).toFixed(1));
         let bmiStatus = "Normal";
@@ -175,35 +236,44 @@ export async function POST(request) {
         rowsToInsert.push({
           event_id: eventId,
           player_id: player.id,
-          parameter_id: PARAM_IDS.bmi,
+          parameter_id: paramIdsByCode.bmi,
           metric_value: bmiVal,
           metric_text: bmiStatus,
-          coach_id: coach_id || null,
+          coach_id: effectiveCoachId,
           is_valid: true,
           recorded_at: new Date().toISOString(),
         });
       }
 
-      // Fitness & Athletic Capacity Parameters
       const additionalParams = [
-        { key: "sprint_20m", paramId: PARAM_IDS.sprint_20m, val: sprint_20m },
-        { key: "agility_t_test", paramId: PARAM_IDS.agility_t_test, val: agility_t_test },
-        { key: "endurance_level", paramId: PARAM_IDS.endurance_level, val: endurance_level },
-        { key: "endurance_distance", paramId: PARAM_IDS.endurance_distance, val: endurance_distance },
-        { key: "strength_pushups", paramId: PARAM_IDS.strength_pushups, val: strength_pushups },
-        { key: "strength_core_hold", paramId: PARAM_IDS.strength_core_hold, val: strength_core_hold },
+        { key: "sprint_20m", val: sprint_20m },
+        { key: "agility_t_test", val: agility_t_test },
+        { key: "endurance_level", val: endurance_level },
+        { key: "endurance_distance", val: endurance_distance },
+        { key: "strength_pushups", val: strength_pushups },
+        { key: "strength_core_hold", val: strength_core_hold },
+        { key: "dribbling", val: dribbling },
+        { key: "passing", val: passing },
+        { key: "speed", val: speed },
+        { key: "stamina", val: stamina },
+        { key: "tackle", val: tackle },
+        { key: "ball_control", val: ball_control },
+        { key: "shoot", val: shoot },
+        { key: "strength", val: strength },
+        { key: "acceleration", val: acceleration },
       ];
 
       for (const ap of additionalParams) {
-        if (ap.val !== undefined && ap.val !== null && ap.val !== "") {
+        const paramId = paramIdsByCode[ap.key];
+        if (paramId && ap.val !== undefined && ap.val !== null && ap.val !== "") {
           const num = parseFloat(ap.val);
           if (!isNaN(num)) {
             rowsToInsert.push({
               event_id: eventId,
               player_id: player.id,
-              parameter_id: ap.paramId,
+              parameter_id: paramId,
               metric_value: num,
-              coach_id: coach_id || null,
+              coach_id: effectiveCoachId,
               is_valid: true,
               recorded_at: new Date().toISOString(),
             });
@@ -212,7 +282,6 @@ export async function POST(request) {
       }
 
       if (rowsToInsert.length > 0) {
-        // Delete any existing entries for these exact parameters in this event for this student to prevent duplicates
         const paramIds = rowsToInsert.map((r) => r.parameter_id);
         await supabase
           .from("assessment_results")
@@ -221,21 +290,24 @@ export async function POST(request) {
           .eq("player_id", player.id)
           .in("parameter_id", paramIds);
 
-        // Insert fresh values
         const { error: insErr } = await supabase.from("assessment_results").insert(rowsToInsert);
         if (insErr) {
-          console.error("Error inserting assessment results:", insErr);
-          return NextResponse.json({ error: insErr.message }, { status: 500 });
+          return NextResponse.json({ error: "Failed to save assessment results" }, { status: 500 });
         }
         recordedResults.push({ player_id: player.id, name: player.name, count: rowsToInsert.length });
       }
 
-      // Also record in physical_tests_monthly if fitness parameters are present
-      const hasPhysicalTest = [sprint_20m, agility_t_test, endurance_level, endurance_distance, strength_pushups, strength_core_hold].some(
-        (v) => v !== undefined && v !== null && v !== ""
-      );
+      const hasPhysicalTest = [
+        sprint_20m,
+        agility_t_test,
+        endurance_level,
+        endurance_distance,
+        strength_pushups,
+        strength_core_hold,
+      ].some((v) => v !== undefined && v !== null && v !== "");
+
       if (hasPhysicalTest) {
-        const { error: ptErr } = await supabase.from("physical_tests_monthly").insert({
+        await supabase.from("physical_tests_monthly").insert({
           player_id: player.id,
           test_date: dateStr,
           sprint_20m: sprint_20m ? parseFloat(sprint_20m) : null,
@@ -245,9 +317,6 @@ export async function POST(request) {
           strength_pushups: strength_pushups ? parseInt(strength_pushups, 10) : null,
           strength_core_hold: strength_core_hold ? parseInt(strength_core_hold, 10) : null,
         });
-        if (ptErr) {
-          console.warn("physical_tests_monthly insert notice:", ptErr.message);
-        }
       }
     }
 
@@ -257,6 +326,6 @@ export async function POST(request) {
       data: recordedResults,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message || "Failed to process measurements" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to process measurements" }, { status: 500 });
   }
 }

@@ -1,33 +1,17 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
-
-/**
- * Returns default specialized sport based on coach name if not explicitly set
- */
-function getCoachDefaultSport(name) {
-  if (!name) return "Football";
-  const lower = name.toLowerCase();
-  if (lower.includes("farhan")) return "Kho Kho";
-  if (lower.includes("swim") || lower.includes("water")) return "Swimming";
-  return "Football";
-}
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES, STAFF_ROLES } from "@/lib/server/authContext";
 
 // GET /api/admin/coaches
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
-    const schoolId = searchParams.get("school_id") || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const statusFilter = searchParams.get("status");
 
     let query = supabase
@@ -39,15 +23,14 @@ export async function GET(request) {
     const { data, error } = await query;
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to fetch coaches" }, { status: 500 });
     }
 
-    // Normalize coaches to ensure phone, photo_url, sport and status fields are consistently defined
     let coaches = (data || []).map((coach) => ({
       ...coach,
       phone: coach.phone || null,
       photo_url: coach.photo_url || null,
-      sport: coach.sport || getCoachDefaultSport(coach.name),
+      sport: coach.sport || "Football",
       status: coach.status || "active",
     }));
 
@@ -68,7 +51,12 @@ export async function GET(request) {
 // POST /api/admin/coaches (Add Coach)
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
     const {
@@ -77,8 +65,8 @@ export async function POST(request) {
       phone,
       photo_url,
       sport,
-      school_id = LIPS_DEFAULT_SCHOOL_ID,
     } = body;
+    const school_id = context.schoolId;
 
     // Validation: Name and email are required
     const trimmedName = typeof name === "string" ? name.trim() : "";
@@ -195,7 +183,13 @@ export async function POST(request) {
 // PATCH /api/admin/coaches (Update / Deactivate / Reactivate Coach)
 export async function PATCH(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const body = await request.json();
     const { id, ...fields } = body;
 
@@ -260,6 +254,7 @@ export async function PATCH(request) {
       .from("coaches")
       .update(updates)
       .eq("id", id)
+      .eq("school_id", schoolId)
       .select()
       .single();
 
@@ -275,6 +270,7 @@ export async function PATCH(request) {
           .from("coaches")
           .update(baseUpdates)
           .eq("id", id)
+          .eq("school_id", schoolId)
           .select()
           .single();
 
@@ -286,17 +282,16 @@ export async function PATCH(request) {
             ...fallbackRes.data,
             phone: updates.phone ?? null,
             photo_url: updates.photo_url ?? fallbackRes.data?.photo_url ?? null,
-            sport: updates.sport ?? fallbackRes.data?.sport ?? getCoachDefaultSport(fallbackRes.data?.name),
+            sport: updates.sport ?? fallbackRes.data?.sport ?? "Football",
             status: updates.status || "active",
           };
         }
       } else {
-        // Only phone, status, or sport was being updated
         error = null;
         data = {
           id,
           ...updates,
-          sport: updates.sport || getCoachDefaultSport(fields.name),
+          sport: updates.sport || "Football",
         };
       }
     }
@@ -308,7 +303,7 @@ export async function PATCH(request) {
           { status: 409 }
         );
       }
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to update coach." }, { status: 500 });
     }
 
     return NextResponse.json({
@@ -316,7 +311,7 @@ export async function PATCH(request) {
         ...data,
         phone: data.phone ?? updates.phone ?? null,
         photo_url: data.photo_url !== undefined ? data.photo_url : (updates.photo_url ?? null),
-        sport: data.sport ?? updates.sport ?? getCoachDefaultSport(data.name),
+        sport: data.sport ?? updates.sport ?? "Football",
         status: data.status || updates.status || "active",
       },
     });

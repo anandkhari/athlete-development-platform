@@ -9,6 +9,7 @@ import {
   Users,
   UserCheck,
   Receipt,
+  Wallet,
   Trophy,
   BarChart3,
   Settings,
@@ -19,9 +20,17 @@ import {
   Activity,
 } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
+import { useInstitution } from "@/context/InstitutionContext";
 
-const LOGO_URL =
-  "https://hoynvvrpvlvzuhumxbpx.supabase.co/storage/v1/object/public/institution-logos/logo-1792492487551-littleindia.jpg";
+function getSchoolInitials(name = "") {
+  const words = (name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "SC";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
 
 function SoccerBallIcon({ className = "w-5 h-5" }) {
   return (
@@ -84,6 +93,11 @@ const navItems = [
     icon: Receipt,
   },
   {
+    name: "Expenses",
+    href: "/admin/expenses",
+    icon: Wallet,
+  },
+  {
     name: "Programs",
     href: "/admin/sessions",
     icon: Trophy,
@@ -94,32 +108,15 @@ const navItems = [
     icon: WhistleIcon,
   },
   {
+    name: "Access",
+    href: "/admin/users",
+    icon: UserCheck,
+  },
+  {
     name: "Analytics",
-    href: "/admin/performance",
+    href: "/admin/analytics",
     icon: BarChart3,
-    matchPaths: [
-      "/admin/performance",
-      "/admin/reports",
-      "/admin/trends",
-      "/admin/analytics",
-    ],
-    subItems: [
-      {
-        name: "Performance Hub",
-        href: "/admin/performance",
-        icon: Activity,
-      },
-      {
-        name: "Reports",
-        href: "/admin/reports",
-        icon: BarChart3,
-      },
-      {
-        name: "Trends & Analytics",
-        href: "/admin/trends",
-        icon: BarChart3,
-      },
-    ],
+    matchPaths: ["/admin/analytics", "/admin/trends"],
   },
 ];
 
@@ -131,8 +128,14 @@ const settingsItem = {
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const { institution, isSuperAdmin } = useInstitution();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openSubmenus, setOpenSubmenus] = useState({});
+
+  const activeSchoolName = institution?.name || "Institution Portal";
+  const activeSchoolCode = institution?.institution_code || "ACAD";
+  const activeSchoolCity = institution?.city || "Main Campus";
+  const activeLogoUrl = institution?.logo_url || null;
 
   const isItemActive = (item) => {
     if (item.matchPaths) {
@@ -169,11 +172,11 @@ export default function Sidebar() {
             <SoccerBallIcon className="w-5 h-5 text-white" />
           </div>
           <div>
-            <p className="text-xs font-bold text-white tracking-tight">
-              LIPS Sports Tracker
+            <p className="text-xs font-bold text-white tracking-tight truncate max-w-[180px]">
+              {activeSchoolName}
             </p>
             <p className="text-[10px] text-slate-400">
-              Little India Public School
+              {activeSchoolCity} • {activeSchoolCode}
             </p>
           </div>
         </Link>
@@ -203,17 +206,23 @@ export default function Sidebar() {
           >
             <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-3.5">
               <div className="flex items-center gap-2.5">
-                <img
-                  src={LOGO_URL}
-                  alt="LIPS"
-                  className="h-8 w-8 rounded-lg object-contain bg-white/10 p-0.5"
-                />
-                <div>
-                  <p className="text-xs font-bold text-white">
-                    Little India Public School
+                {activeLogoUrl ? (
+                  <img
+                    src={activeLogoUrl}
+                    alt={activeSchoolName}
+                    className="h-8 w-8 rounded-lg object-contain bg-white p-0.5 shrink-0"
+                  />
+                ) : (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#258cf4]/20 text-[11px] font-black text-[#258cf4] shrink-0">
+                    {getSchoolInitials(activeSchoolName)}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white truncate">
+                    {activeSchoolName}
                   </p>
-                  <p className="text-[10px] text-slate-400">
-                    Mongam Campus • LIPS-37
+                  <p className="text-[10px] text-slate-400 truncate">
+                    {activeSchoolCity} • {activeSchoolCode}
                   </p>
                 </div>
               </div>
@@ -404,24 +413,23 @@ export default function Sidebar() {
 
         {/* BOTTOM SECTION: SETTINGS & AVATAR */}
         <div className="mt-auto flex w-full flex-col items-center gap-3 border-t border-white/10 px-2 pt-3">
-          <Link
-            href={settingsItem.href}
-            title="Settings & Institutions"
-            className={cn(
-              "group relative flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-2xl py-2 transition-colors cursor-pointer",
-              isItemActive(settingsItem)
-                ? "text-[#258cf4] bg-[#258cf4]/10"
-                : "text-slate-400 hover:bg-white/5 hover:text-white"
-            )}
-          >
-            {isItemActive(settingsItem) && (
-              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-r-full bg-[#258cf4]" />
-            )}
-            <Settings className="w-5 h-5 shrink-0 transition-transform group-hover:rotate-45" />
-            <span className="text-[10px] font-semibold tracking-tight">
-              Settings
-            </span>
-          </Link>
+          {isSuperAdmin && (
+            <Link
+              href="/super-admin"
+              title="Super Admin Console (All Academies)"
+              className={cn(
+                "group relative flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-2xl py-2 transition-colors cursor-pointer",
+                pathname?.startsWith("/super-admin")
+                  ? "text-purple-400 bg-purple-500/15"
+                  : "text-purple-300/80 hover:bg-white/5 hover:text-purple-200"
+              )}
+            >
+              <Settings className="w-5 h-5 shrink-0 transition-transform group-hover:rotate-45" />
+              <span className="text-[9px] font-bold tracking-tight text-center leading-none">
+                Super Admin
+              </span>
+            </Link>
+          )}
 
           {/* User Button Sign-out trigger */}
           <div className="flex items-center justify-center pt-1 pb-1">

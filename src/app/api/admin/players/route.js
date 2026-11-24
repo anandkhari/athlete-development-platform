@@ -1,28 +1,26 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { getPlayerDeletionImpact, removePlayerPhoto } from "@/lib/server/playerDeletion";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES, STAFF_ROLES } from "@/lib/server/authContext";
 
 // GET /api/admin/players
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
-    const schoolId = searchParams.get("school_id");
+    const schoolId = context.schoolId;
 
     if (id) {
       const { data: player, error } = await supabase
         .from("players")
         .select("*, institutions(id, name, institution_code, institution_type, city, district, logo_url)")
         .eq("id", id)
+        .eq("school_id", schoolId)
         .single();
 
       if (error) {
@@ -285,12 +283,17 @@ export async function GET(request) {
 // POST /api/admin/players (Create Student / Athlete)
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
     const {
       name,
-      school_id,
+      school_id: requestedSchoolId,
       email,
       jersey_number,
       position,
@@ -312,6 +315,10 @@ export async function POST(request) {
       primary_sport = "football",
       tags = [],
     } = body;
+
+    // Strictly lock school_id to caller's institution (only super_admin may specify another school_id)
+    const school_id =
+      context.isSuperAdmin && requestedSchoolId ? requestedSchoolId : context.schoolId;
 
     // Validation
     if (!name || !name.trim()) {
@@ -403,9 +410,14 @@ export async function POST(request) {
 // PATCH /api/admin/players (Update or Deactivate)
 export async function PATCH(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
-    const { id, ...updates } = body;
+    const { id, school_id: _ignoredSchoolId, ...updates } = body;
 
     if (!id) {
       return NextResponse.json({ error: "Student ID is required." }, { status: 400 });
@@ -446,6 +458,7 @@ export async function PATCH(request) {
       .from("players")
       .update(payload)
       .eq("id", id)
+      .eq("school_id", context.schoolId)
       .select("*, institutions(id, name, institution_code, institution_type)")
       .single();
 
@@ -464,7 +477,12 @@ export async function PATCH(request) {
 // Players with history are rejected (409) and should be deactivated instead.
 export async function DELETE(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
@@ -473,7 +491,7 @@ export async function DELETE(request) {
     }
 
     const impact = await getPlayerDeletionImpact(supabase, id);
-    if (!impact.player) {
+    if (!impact.player || impact.player.school_id !== context.schoolId) {
       return NextResponse.json({ error: "Student not found." }, { status: 404 });
     }
 
@@ -487,7 +505,11 @@ export async function DELETE(request) {
       );
     }
 
-    const { error } = await supabase.from("players").delete().eq("id", id);
+    const { error } = await supabase
+      .from("players")
+      .delete()
+      .eq("id", id)
+      .eq("school_id", context.schoolId);
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }

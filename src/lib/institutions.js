@@ -1,5 +1,3 @@
-import { supabase } from "@/lib/supabase";
-
 export const INSTITUTION_TYPES = [
   { value: "school", label: "School" },
   { value: "sports_academy", label: "Sports Academy" },
@@ -60,66 +58,34 @@ export function calculateInstitutionMetrics(institutions = []) {
 }
 
 /**
- * Fetches all institutions via the admin API route (ensures RLS compliance)
+ * Fetches institutions strictly via the authenticated admin API route
  */
 export async function fetchInstitutions() {
   try {
     const res = await fetch("/api/admin/institutions", { cache: "no-store" });
-    if (res.ok) {
-      const json = await res.json();
-      return { data: json.data || [], error: null };
+    const json = await res.json();
+    if (!res.ok) {
+      return { data: [], error: json.error || "Failed to load institutions" };
     }
-
-    // Fallback to direct client
-    const { data, error } = await supabase
-      .from("institutions")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    return { data: data || [], error: error?.message || null };
+    return { data: json.data || [], error: null };
   } catch (err) {
-    // If running in an environment without relative fetch, fallback to client
-    try {
-      const { data, error } = await supabase
-        .from("institutions")
-        .select("*")
-        .order("created_at", { ascending: false });
-      return { data: data || [], error: error?.message || null };
-    } catch {
-      return { data: [], error: err.message || "Failed to load institutions" };
-    }
+    return { data: [], error: err.message || "Failed to load institutions" };
   }
 }
 
 /**
- * Fetches a single institution by ID
+ * Fetches a single institution by ID strictly via the authenticated admin API route
  */
 export async function fetchInstitutionById(id) {
   try {
     const res = await fetch(`/api/admin/institutions?id=${encodeURIComponent(id)}`, { cache: "no-store" });
-    if (res.ok) {
-      const json = await res.json();
-      return { data: json.data || null, error: null };
+    const json = await res.json();
+    if (!res.ok) {
+      return { data: null, error: json.error || "Failed to fetch institution" };
     }
-
-    const { data, error } = await supabase
-      .from("institutions")
-      .select("*")
-      .eq("id", id)
-      .single();
-
-    return { data, error: error?.message || null };
+    return { data: json.data || null, error: null };
   } catch (err) {
-    try {
-      const { data, error } = await supabase
-        .from("institutions")
-        .select("*")
-        .eq("id", id)
-        .single();
-      return { data, error: error?.message || null };
-    } catch {
-      return { data: null, error: err.message || "Failed to fetch institution" };
-    }
+    return { data: null, error: err.message || "Failed to fetch institution" };
   }
 }
 

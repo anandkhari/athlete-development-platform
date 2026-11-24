@@ -1,15 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 const VALID_SPORTS = ["all", "football", "khokho", "swimming"];
 const VALID_BILLING_TYPES = ["monthly", "one_time", "per_session"];
@@ -49,10 +39,14 @@ function translateDbError(error) {
 // GET /api/admin/fees
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
-    const { searchParams } = new URL(request.url);
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
 
-    const schoolId = searchParams.get("school_id") || LIPS_DEFAULT_SCHOOL_ID;
+    const supabase = getAdminSupabase();
+    const { searchParams } = new URL(request.url);
+    const schoolId = context.schoolId;
     const sport = searchParams.get("sport");
     const billingType = searchParams.get("billing_type");
     const status = searchParams.get("status");
@@ -62,6 +56,7 @@ export async function GET(request) {
       .from("fee_structures")
       .select("*")
       .eq("school_id", schoolId)
+      .neq("name", "__LIPS_EXPENSE_CONFIG__")
       .order("created_at", { ascending: false });
 
     if (sport && sport !== "all") {
@@ -157,13 +152,17 @@ export async function GET(request) {
 }
 
 // PUT /api/admin/fees (Configure Standard Monthly Fee for a Sport)
-// Body: { sport: 'football'|'khokho'|'swimming', amount: 2500, programme: 'Standard', school_id: '...' }
 export async function PUT(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
-    const school_id = body.school_id || LIPS_DEFAULT_SCHOOL_ID;
+    const school_id = context.schoolId;
     const sport = (body.sport || "").toLowerCase().trim();
     const numAmount = Number(body.amount);
     const programme = body.programme || "Standard";
@@ -249,11 +248,16 @@ export async function PUT(request) {
 // POST /api/admin/fees (Create Fee Structure)
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
+    const school_id = context.schoolId;
     const {
-      school_id = LIPS_DEFAULT_SCHOOL_ID,
       name,
       description,
       sport = "all",
@@ -389,7 +393,13 @@ export async function POST(request) {
 // PATCH /api/admin/fees (Update / Activate / Deactivate Fee Structure)
 export async function PATCH(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const body = await request.json();
     const { id, ...fields } = body;
 
@@ -400,11 +410,12 @@ export async function PATCH(request) {
       );
     }
 
-    // Verify existing record
+    // Verify existing record strictly belongs to caller's institution
     const { data: existing, error: fetchError } = await supabase
       .from("fee_structures")
       .select("*")
       .eq("id", id)
+      .eq("school_id", schoolId)
       .maybeSingle();
 
     if (fetchError || !existing) {
@@ -572,10 +583,14 @@ export async function PATCH(request) {
 }
 
 // DELETE /api/admin/fees
-// Note constraint: "Deactivate structures instead of permanently deleting them. Prevent changes from rewriting existing financial records if the structures are later used for billing."
 export async function DELETE(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
@@ -586,11 +601,12 @@ export async function DELETE(request) {
       );
     }
 
-    // Soft-deactivate to protect financial integrity
+    // Soft-deactivate strictly within caller's institution
     const { data, error } = await supabase
       .from("fee_structures")
       .update({ is_active: false })
       .eq("id", id)
+      .eq("school_id", context.schoolId)
       .select()
       .single();
 

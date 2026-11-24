@@ -1,16 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { classifyStudentFeeEligibility } from "@/lib/fees";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 /**
  * Normalizes sport string (e.g. 'Football Academy' -> 'football')
@@ -35,10 +25,14 @@ function getSportLabel(sport) {
 // GET /api/admin/fees/student-fees?month=YYYY-MM&sport=...&status=...&search=...
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
-    const { searchParams } = new URL(request.url);
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
 
-    const schoolId = searchParams.get("school_id") || LIPS_DEFAULT_SCHOOL_ID;
+    const supabase = getAdminSupabase();
+    const { searchParams } = new URL(request.url);
+    const schoolId = context.schoolId;
     const now = new Date();
     const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     const selectedMonth = searchParams.get("month") || defaultMonth;
@@ -397,13 +391,17 @@ export async function GET(request) {
 }
 
 // POST /api/admin/fees/student-fees (Manual Monthly Fee Generation)
-// Body: { month: "YYYY-MM", due_date: "YYYY-MM-DD", school_id: "..." }
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
-    const schoolId = body.school_id || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const month = body.month || new Date().toISOString().slice(0, 7);
     const billingPeriod = `${month}-01`;
     const dueDate = body.due_date || `${month}-15`;
@@ -584,13 +582,18 @@ export async function POST(request) {
 }
 
 // PATCH /api/admin/fees/student-fees (Edit Individual Student Monthly Charge)
-// Body: { charge_id: "...", amount: 1000, reason: "Late admission - joined Nov 15" }
 export async function PATCH(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const body = await request.json();
 
-    const { charge_id, amount, reason, school_id = LIPS_DEFAULT_SCHOOL_ID } = body;
+    const { charge_id, amount, reason } = body;
 
     if (!charge_id) {
       return NextResponse.json(

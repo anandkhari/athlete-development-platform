@@ -25,6 +25,7 @@ function AthletesDirectoryContent() {
   const searchParams = useSearchParams();
 
   // Read initial params
+  const initialProgramme = "scholarship";
   const initialSport = searchParams.get("sport") || "all";
   const initialAge = searchParams.get("age") || "all";
   const initialGender = searchParams.get("gender") || "all";
@@ -33,6 +34,7 @@ function AthletesDirectoryContent() {
   const initialPage = parseInt(searchParams.get("page") || "1", 10);
 
   // Filters State
+  const [programmeFilter, setProgrammeFilter] = useState(initialProgramme);
   const [sportFilter, setSportFilter] = useState(initialSport);
   const [ageFilter, setAgeFilter] = useState(initialAge);
   const [genderFilter, setGenderFilter] = useState(initialGender);
@@ -42,17 +44,19 @@ function AthletesDirectoryContent() {
   const [viewMode, setViewMode] = useState("grid"); // 'grid' | 'list'
 
   // Accordions Collapse State
+  const [programmeOpen, setProgrammeOpen] = useState(true);
   const [sportOpen, setSportOpen] = useState(true);
   const [ageOpen, setAgeOpen] = useState(true);
   const [genderOpen, setGenderOpen] = useState(true);
 
-  // Data State
+  // Data State (initialized to 0 — populated strictly from backend API)
   const [athletes, setAthletes] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 8, total: 42, totalPages: 5 });
+  const [pagination, setPagination] = useState({ page: 1, limit: 8, total: 0, totalPages: 1 });
   const [filterCounts, setFilterCounts] = useState({
-    sport: { all: 42, football: 18, swimming: 8, khokho: 9, badminton: 7 },
-    age: { all: 42, u10: 7, u12: 10, u14: 14, u16: 11 },
-    gender: { all: 42, boys: 34, girls: 8 },
+    programme: { scholarship: 0 },
+    sport: { all: 0, football: 0, swimming: 0, khokho: 0, badminton: 0 },
+    age: { all: 0, u10: 0, u12: 0, u14: 0, u16: 0 },
+    gender: { all: 0, boys: 0, girls: 0 },
   });
   const [loading, setLoading] = useState(true);
 
@@ -61,6 +65,7 @@ function AthletesDirectoryContent() {
     setLoading(true);
     try {
       const params = new URLSearchParams();
+      params.set("programme", programmeFilter);
       if (sportFilter !== "all") params.set("sport", sportFilter);
       if (ageFilter !== "all") params.set("age", ageFilter);
       if (genderFilter !== "all") params.set("gender", genderFilter);
@@ -81,7 +86,7 @@ function AthletesDirectoryContent() {
     } finally {
       setLoading(false);
     }
-  }, [sportFilter, ageFilter, genderFilter, searchQuery, sortOption, currentPage]);
+  }, [programmeFilter, sportFilter, ageFilter, genderFilter, searchQuery, sortOption, currentPage]);
 
   useEffect(() => {
     loadAthletes();
@@ -89,6 +94,7 @@ function AthletesDirectoryContent() {
 
   // Clear all filters
   const handleClearFilters = () => {
+    setProgrammeFilter("scholarship");
     setSportFilter("all");
     setAgeFilter("all");
     setGenderFilter("all");
@@ -153,8 +159,65 @@ function AthletesDirectoryContent() {
                   </div>
                 </div>
 
-                {/* 1. Sport Filter Accordion */}
+                {/* 0. Programme Filter Accordion (Scholarship Students Only) */}
                 <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setProgrammeOpen(!programmeOpen)}
+                    className="flex items-center justify-between w-full text-xs font-black uppercase tracking-wider text-slate-800 hover:text-slate-950 cursor-pointer"
+                  >
+                    <span>Programme</span>
+                    {programmeOpen ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+                  </button>
+
+                  {programmeOpen && (
+                    <div className="space-y-1 pt-1">
+                      {[
+                        {
+                          key: "scholarship",
+                          label: "Scholarship Students",
+                          count: filterCounts.programme?.scholarship ?? filterCounts.sport?.all ?? 0,
+                        },
+                      ].map((item) => {
+                        const active = programmeFilter === item.key;
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => {
+                              setProgrammeFilter(item.key);
+                              setCurrentPage(1);
+                            }}
+                            className={cn(
+                              "w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-left",
+                              active
+                                ? "bg-[#e8f6bb] text-emerald-950 font-black border border-[#c8e632]/80"
+                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                            )}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className={cn(
+                                  "w-4 h-4 rounded-md flex items-center justify-center text-[10px] border transition-colors",
+                                  active ? "bg-[#18442a] text-[#c8e632] border-[#18442a]" : "border-slate-300 bg-white"
+                                )}
+                              >
+                                {active && "✓"}
+                              </span>
+                              <span>{item.label}</span>
+                            </div>
+                            <span className="text-[11px] font-semibold text-slate-400">
+                              ({item.count})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* 1. Sport Filter Accordion */}
+                <div className="space-y-2.5 pt-2 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => setSportOpen(!sportOpen)}
@@ -167,11 +230,11 @@ function AthletesDirectoryContent() {
                   {sportOpen && (
                     <div className="space-y-1 pt-1">
                       {[
-                        { key: "all", label: "All Sports", count: filterCounts.sport?.all || 42 },
-                        { key: "football", label: "Football", count: filterCounts.sport?.football || 18 },
-                        { key: "swimming", label: "Swimming", count: filterCounts.sport?.swimming || 8 },
-                        { key: "khokho", label: "Kho Kho", count: filterCounts.sport?.khokho || 9 },
-                        { key: "badminton", label: "Badminton", count: filterCounts.sport?.badminton || 7 },
+                        { key: "all", label: "All Sports", count: filterCounts.sport?.all ?? 0 },
+                        { key: "football", label: "Football", count: filterCounts.sport?.football ?? 0 },
+                        { key: "swimming", label: "Swimming", count: filterCounts.sport?.swimming ?? 0 },
+                        { key: "khokho", label: "Kho Kho", count: filterCounts.sport?.khokho ?? 0 },
+                        { key: "badminton", label: "Badminton", count: filterCounts.sport?.badminton ?? 0 },
                       ].map((item) => {
                         const active = sportFilter === item.key;
                         return (
@@ -222,11 +285,11 @@ function AthletesDirectoryContent() {
                   {ageOpen && (
                     <div className="space-y-1 pt-1">
                       {[
-                        { key: "all", label: "All Categories", count: filterCounts.age?.all || 42 },
-                        { key: "u10", label: "U10", count: filterCounts.age?.u10 || 7 },
-                        { key: "u12", label: "U12", count: filterCounts.age?.u12 || 10 },
-                        { key: "u14", label: "U14", count: filterCounts.age?.u14 || 14 },
-                        { key: "u16", label: "U16", count: filterCounts.age?.u16 || 11 },
+                        { key: "all", label: "All Categories", count: filterCounts.age?.all ?? 0 },
+                        { key: "u10", label: "U10", count: filterCounts.age?.u10 ?? 0 },
+                        { key: "u12", label: "U12", count: filterCounts.age?.u12 ?? 0 },
+                        { key: "u14", label: "U14", count: filterCounts.age?.u14 ?? 0 },
+                        { key: "u16", label: "U16", count: filterCounts.age?.u16 ?? 0 },
                       ].map((item) => {
                         const active = ageFilter === item.key;
                         return (
@@ -277,9 +340,9 @@ function AthletesDirectoryContent() {
                   {genderOpen && (
                     <div className="space-y-1 pt-1">
                       {[
-                        { key: "all", label: "All", count: filterCounts.gender?.all || 42 },
-                        { key: "boys", label: "Boys", count: filterCounts.gender?.boys || 34 },
-                        { key: "girls", label: "Girls", count: filterCounts.gender?.girls || 8 },
+                        { key: "all", label: "All", count: filterCounts.gender?.all ?? 0 },
+                        { key: "boys", label: "Boys", count: filterCounts.gender?.boys ?? 0 },
+                        { key: "girls", label: "Girls", count: filterCounts.gender?.girls ?? 0 },
                       ].map((item) => {
                         const active = genderFilter === item.key;
                         return (

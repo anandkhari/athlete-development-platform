@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
+const MIME_TO_EXT = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/webp": "webp",
+};
 
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const formData = await request.formData();
     const file = formData.get("file");
 
@@ -19,16 +23,14 @@ export async function POST(request) {
       return NextResponse.json({ error: "No image file provided." }, { status: 400 });
     }
 
-    // Validate MIME types
-    const validTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
-    if (!validTypes.includes(file.type)) {
+    const ext = MIME_TO_EXT[file.type];
+    if (!ext) {
       return NextResponse.json(
         { error: "Invalid image format. Supported formats: PNG, JPG, JPEG, WEBP." },
         { status: 400 }
       );
     }
 
-    // File size limit: 5MB
     if (file.size > 5 * 1024 * 1024) {
       return NextResponse.json(
         { error: "File size exceeds the maximum limit of 5MB." },
@@ -39,15 +41,12 @@ export async function POST(request) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Sanitize extension and base filename
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const sanitizedBase = file.name
+    const sanitizedBase = (file.name || "coach")
       .replace(/\.[^/.]+$/, "")
       .replace(/[^a-zA-Z0-9-_]/g, "_")
       .slice(0, 30);
-    const fileName = `coach-${Date.now()}-${sanitizedBase}.${ext}`;
+    const fileName = `${context.schoolId}/coach-${Date.now()}-${sanitizedBase}.${ext}`;
 
-    // Target bucket: coach-photos
     let bucketName = "coach-photos";
     let { data, error } = await supabase.storage
       .from(bucketName)
@@ -56,9 +55,7 @@ export async function POST(request) {
         upsert: true,
       });
 
-    // Resilient fallback to institution-logos or student-photos if coach-photos has bucket permission issue
     if (error) {
-      console.warn("Upload to coach-photos failed, trying fallback bucket:", error.message);
       bucketName = "institution-logos";
       const fallbackRes = await supabase.storage
         .from(bucketName)
@@ -69,31 +66,27 @@ export async function POST(request) {
 
       if (fallbackRes.error) {
         return NextResponse.json(
-          { error: `Storage upload failed: ${fallbackRes.error.message}` },
+          { error: "Storage upload failed." },
           { status: 500 }
         );
       }
       data = fallbackRes.data;
     }
 
-    // Generate public CDN URL
     const { data: publicUrlData } = supabase.storage
       .from(bucketName)
       .getPublicUrl(data.path);
 
-    const publicUrl = publicUrlData?.publicUrl;
-
     return NextResponse.json({
-      publicUrl,
+      publicUrl: publicUrlData?.publicUrl,
       path: data.path,
       bucket: bucketName,
     });
   } catch (err) {
     console.error("POST /api/admin/coaches/upload-photo error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to process photo upload." },
+      { error: "Failed to process photo upload." },
       { status: 500 }
     );
   }
 }
-

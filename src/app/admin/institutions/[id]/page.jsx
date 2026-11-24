@@ -33,7 +33,6 @@ import {
   uploadInstitutionLogo,
   INSTITUTION_TYPES,
 } from "@/lib/institutions";
-import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 export default function InstitutionDetailsPage() {
@@ -89,19 +88,20 @@ export default function InstitutionDetailsPage() {
       setInstitution(data);
       setFormData(data);
 
-      // Fetch linked players and coaches
+      // Fetch linked players and coaches strictly via authenticated admin API routes
       try {
-        const { data: linkedPlayers } = await supabase
-          .from("players")
-          .select("id, name, jersey_number, position")
-          .eq("school_id", id);
-        setPlayers(linkedPlayers || []);
-
-        const { data: linkedCoaches } = await supabase
-          .from("coaches")
-          .select("id, name, email")
-          .eq("school_id", id);
-        setCoaches(linkedCoaches || []);
+        const [playersRes, coachesRes] = await Promise.all([
+          fetch(`/api/admin/players?school_id=${encodeURIComponent(id)}`, { cache: "no-store" }),
+          fetch(`/api/admin/coaches?school_id=${encodeURIComponent(id)}`, { cache: "no-store" }),
+        ]);
+        if (playersRes.ok) {
+          const pJson = await playersRes.json();
+          setPlayers(pJson.data || []);
+        }
+        if (coachesRes.ok) {
+          const cJson = await coachesRes.json();
+          setCoaches(cJson.data || []);
+        }
       } catch (e) {
         console.error("Failed to fetch linked records:", e);
       }

@@ -9,6 +9,12 @@ import AthleteFifaCard from "@/components/athletes/AthleteFifaCard";
 
 export default function LandingPage() {
   const [featuredAthletes, setFeaturedAthletes] = useState([]);
+  const [sportCounts, setSportCounts] = useState({
+    football: 0,
+    swimming: 0,
+    khokho: 0,
+    badminton: 0,
+  });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -18,6 +24,9 @@ export default function LandingPage() {
         if (res.ok) {
           const json = await res.json();
           setFeaturedAthletes(json.athletes || []);
+          if (json.filterCounts?.sport) {
+            setSportCounts(json.filterCounts.sport);
+          }
         }
       } catch (err) {
         console.error("Failed to load featured athletes:", err);
@@ -32,7 +41,7 @@ export default function LandingPage() {
     {
       sport: "football",
       title: "Football",
-      athletesCount: "42 Athletes",
+      athletesCount: `${sportCounts.football || 0} Athletes`,
       iconSvg: "⚽",
       imageUrl:
         "https://images.unsplash.com/photo-1769348193442-6d3b1655266d?auto=format&fit=crop&q=80&w=600",
@@ -40,7 +49,7 @@ export default function LandingPage() {
     {
       sport: "swimming",
       title: "Swimming",
-      athletesCount: "18 Athletes",
+      athletesCount: `${sportCounts.swimming || 0} Athletes`,
       iconSvg: "🏊",
       imageUrl:
         "https://images.unsplash.com/photo-1530549387789-4c1017266635?auto=format&fit=crop&q=80&w=600",
@@ -48,7 +57,7 @@ export default function LandingPage() {
     {
       sport: "khokho",
       title: "Kho Kho",
-      athletesCount: "16 Athletes",
+      athletesCount: `${sportCounts.khokho || 0} Athletes`,
       iconSvg: "🏃",
       imageUrl:
         "https://assamtribune.com/h-upload/2023/03/21/1482058-img-20230321-wa0073.jpg",
@@ -56,7 +65,7 @@ export default function LandingPage() {
     {
       sport: "badminton",
       title: "Badminton",
-      athletesCount: "14 Athletes",
+      athletesCount: `${sportCounts.badminton || 0} Athletes`,
       iconSvg: "🏸",
       imageUrl:
         "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&q=80&w=600",

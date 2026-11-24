@@ -1,15 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 const DEFAULT_RATES = {
   football: 2500,
@@ -17,13 +7,18 @@ const DEFAULT_RATES = {
   swimming: 1500,
 };
 
-// GET /api/admin/fees/demand?month=YYYY-MM&school_id=...
+// GET /api/admin/fees/demand?month=YYYY-MM
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
 
-    const schoolId = searchParams.get("school_id") || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const month = searchParams.get("month") || new Date().toISOString().slice(0, 7);
     const billingPeriod = `${month}-01`;
 
@@ -74,10 +69,15 @@ export async function GET(request) {
 // Body: { month: "YYYY-MM", sport: "football"|"khokho"|"swimming"|"all", amount: 1500, reason: "Reduced sessions" }
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
-    const schoolId = body.school_id || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const month = body.month || new Date().toISOString().slice(0, 7);
     const sport = (body.sport || "football").toLowerCase().trim();
     const amount = Number(body.amount);

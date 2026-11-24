@@ -12,18 +12,31 @@ import {
   ChevronLeft,
   ChevronRight,
   Bell,
+  Camera,
+  Loader2,
+  ImagePlus,
 } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
+import { useInstitution } from "@/context/InstitutionContext";
 import { OverviewStrip } from "@/components/admin/dashboard/OverviewStrip";
 import { FeesSection } from "@/components/admin/dashboard/FeesSection";
 import { CoachesSection } from "@/components/admin/dashboard/CoachesSection";
 import { DashboardSkeleton } from "@/components/admin/dashboard/DashboardSkeleton";
 
-const LOGO_URL =
-  "https://hoynvvrpvlvzuhumxbpx.supabase.co/storage/v1/object/public/institution-logos/logo-1792492487551-littleindia.jpg";
+function getSchoolInitials(name = "") {
+  const words = (name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "SC";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
 
 export default function AdminDashboardPage() {
+  const { schoolId, institution, refreshContext } = useInstitution();
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const getDefaultMonth = () => {
     const now = new Date();
     const y = now.getFullYear();
@@ -63,6 +76,7 @@ export default function AdminDashboardPage() {
   };
 
   const fetchDashboardData = useCallback(async (isBackground = false) => {
+    if (!schoolId) return;
     if (!isBackground && data === null) {
       setIsLoading(true);
     } else {
@@ -71,7 +85,7 @@ export default function AdminDashboardPage() {
     setError(null);
 
     try {
-      const url = `/api/admin/dashboard?month=${encodeURIComponent(month)}&programme=${encodeURIComponent(programme)}`;
+      const url = `/api/admin/dashboard?school_id=${encodeURIComponent(schoolId)}&month=${encodeURIComponent(month)}&programme=${encodeURIComponent(programme)}`;
       const res = await fetch(url, { cache: "no-store" });
 
       if (!res.ok) {
@@ -88,9 +102,10 @@ export default function AdminDashboardPage() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [month, programme, data]);
+  }, [schoolId, month, programme, data]);
 
   useEffect(() => {
+    if (!schoolId) return;
     let ignore = false;
     async function load() {
       if (data === null) {
@@ -101,7 +116,7 @@ export default function AdminDashboardPage() {
       setError(null);
 
       try {
-        const url = `/api/admin/dashboard?month=${encodeURIComponent(month)}&programme=${encodeURIComponent(programme)}`;
+        const url = `/api/admin/dashboard?school_id=${encodeURIComponent(schoolId)}&month=${encodeURIComponent(month)}&programme=${encodeURIComponent(programme)}`;
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
@@ -122,7 +137,7 @@ export default function AdminDashboardPage() {
     return () => {
       ignore = true;
     };
-  }, [month, programme]);
+  }, [schoolId, month, programme]);
 
   const programmeOptions = [
     { id: "all", label: "All Programmes" },
@@ -155,8 +170,41 @@ export default function AdminDashboardPage() {
   const selectedProgrammeLabel =
     programmeOptions.find((p) => p.id === programme)?.label || "All Programmes";
 
-  const institutionCode =
-    data?.meta?.institution?.institution_code || "LIPS-37";
+  const activeInst = data?.meta?.institution || institution;
+  const institutionName = activeInst?.name || "Institution Dashboard";
+  const institutionCode = activeInst?.institution_code || "ACAD";
+  const institutionCity =
+    [activeInst?.city, activeInst?.district].filter(Boolean).join(", ") || "Main Campus";
+  const institutionLogo = activeInst?.logo_url || null;
+  const isLittleIndia =
+    institutionCode === "LIPS-37" ||
+    activeInst?.id === "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+
+  const handleHeaderLogoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !schoolId) return;
+    setIsUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("school_id", schoolId);
+      const res = await fetch("/api/admin/institutions/upload-logo", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to upload school logo.");
+      }
+      await refreshContext();
+      await fetchDashboardData(true);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setIsUploadingLogo(false);
+      e.target.value = "";
+    }
+  };
 
   return (
     <div className="flex-1 p-4 sm:p-7 lg:p-8 bg-[#f4f7fc] min-h-screen font-sans overflow-y-auto">
@@ -164,36 +212,69 @@ export default function AdminDashboardPage() {
       
 <header className="relative isolate mb-6 overflow-hidden rounded-[24px] border border-blue-100/70 bg-[#edf5ff] ">
 
-  {/* Full-width background image */}
-  <div
-    className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center"
-    style={{
-      backgroundImage: "url('/header.png')",
-      backgroundPosition: "center 38%",
-    }}
-  />
-
-  {/* Image overlays for text readability */}
-  <div className="pointer-events-none absolute inset-0 -z-[5] bg-gradient-to-r from-white/75 via-white/35 to-white/5" />
-  <div className="pointer-events-none absolute inset-0 -z-[5] bg-gradient-to-b from-white/10 via-transparent to-white/30" />
+  {/* Full-width background image (Little India campus photo only for LIPS-37; clean athletic banner for all other schools) */}
+  {isLittleIndia ? (
+    <>
+      <div
+        className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center"
+        style={{
+          backgroundImage: "url('/header.png')",
+          backgroundPosition: "center 38%",
+        }}
+      />
+      <div className="pointer-events-none absolute inset-0 -z-[5] bg-gradient-to-r from-white/75 via-white/35 to-white/5" />
+      <div className="pointer-events-none absolute inset-0 -z-[5] bg-gradient-to-b from-white/10 via-transparent to-white/30" />
+    </>
+  ) : (
+    <>
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-[#eaf3ff] via-[#dbeafe] to-[#93c5fd]/55" />
+      <div className="pointer-events-none absolute -right-24 -top-24 -z-[5] h-80 w-80 rounded-full bg-[#258cf4]/15 blur-3xl" />
+      <div className="pointer-events-none absolute right-20 bottom-0 -z-[5] h-56 w-56 rounded-full bg-cyan-400/15 blur-2xl" />
+    </>
+  )}
 
   <div className="relative z-10 flex min-h-[280px] flex-col justify-between gap-8 px-5 py-5 sm:px-7 lg:px-8">
 
     {/* TOP ROW: Branding + Notifications + Profile */}
     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
 
-      {/* Institution Branding */}
+      {/* Institution Branding with One-Click Logo Upload */}
       <div className="flex items-center gap-3">
-        <img
-          src={LOGO_URL}
-          alt="LIPS"
-          className="h-12 w-12 rounded-xl border border-white/80 bg-white/90 p-1 object-contain shadow-sm sm:h-14 sm:w-14"
-        />
+        <label
+          className="group relative flex h-12 w-12 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-white/80 bg-white/95 p-1 shadow-sm transition-all hover:border-blue-300 sm:h-14 sm:w-14"
+          title="Click to upload or change your school logo"
+        >
+          {isUploadingLogo ? (
+            <Loader2 className="h-5 w-5 animate-spin text-[#258cf4]" />
+          ) : institutionLogo ? (
+            <img
+              src={institutionLogo}
+              alt={institutionName}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <span className="text-base font-black tracking-tight text-[#258cf4] sm:text-lg">
+              {getSchoolInitials(institutionName)}
+            </span>
+          )}
+
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-900/65 opacity-0 transition-opacity group-hover:opacity-100">
+            <Camera className="h-4 w-4 text-white" />
+          </div>
+
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+            onChange={handleHeaderLogoUpload}
+            disabled={isUploadingLogo}
+            className="sr-only"
+          />
+        </label>
 
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium tracking-tight text-slate-950 sm:text-base">
-              LIPS Sports Tracker
+              {institutionName}
             </span>
 
             <span className="rounded-full border border-blue-200/70 bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-[#258cf4] backdrop-blur-sm">
@@ -201,12 +282,24 @@ export default function AdminDashboardPage() {
             </span>
 
             <span className="text-xs font-medium text-slate-600">
-              Mongam Campus
+              {institutionCity}
             </span>
+
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-blue-200/80 bg-white/85 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 shadow-2xs transition-colors hover:border-[#258cf4] hover:text-[#258cf4]">
+              <ImagePlus className="h-3 w-3 text-[#258cf4]" />
+              <span>{institutionLogo ? "Change Logo" : "Upload Logo"}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                onChange={handleHeaderLogoUpload}
+                disabled={isUploadingLogo}
+                className="sr-only"
+              />
+            </label>
           </div>
 
           <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-            Little India Public School
+            Sports &amp; Athlete Development Portal
           </p>
         </div>
       </div>
@@ -328,7 +421,7 @@ export default function AdminDashboardPage() {
 
         {/* Set Month Fee */}
         <Link
-          href="/admin/fees"
+          href="/admin/fees?settings=1"
           className="inline-flex items-center gap-2 rounded-2xl bg-[#258cf4] px-5 py-3 text-xs text-white shadow-md shadow-blue-500/20 transition-all hover:bg-[#1676df] active:scale-95"
           title="Set or adjust monthly fees"
         >

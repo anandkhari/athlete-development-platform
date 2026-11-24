@@ -1,15 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 /**
  * Generates an official unique receipt number (e.g. LIPS-RCP-202610-0002)
@@ -53,10 +43,15 @@ async function generateReceiptNumber(supabase, schoolId, dateStr) {
 // GET /api/admin/players/payments?player_id=...
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const playerId = searchParams.get("player_id");
-    const schoolId = searchParams.get("school_id") || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const includeVoided = searchParams.get("include_voided") === "true";
 
     if (!playerId) {
@@ -87,10 +82,11 @@ export async function GET(request) {
       });
     }
 
-    // Fetch payments for a specific student
+    // Fetch payments for a specific student strictly within this institution
     let query = supabase
       .from("student_fee_payments")
       .select("*")
+      .eq("school_id", schoolId)
       .eq("player_id", playerId);
 
     if (!includeVoided) {
@@ -160,18 +156,23 @@ export async function GET(request) {
 // POST /api/admin/players/payments
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
     const playerId = body.player_id || body.playerId;
-    const schoolId = body.school_id || body.schoolId || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const rawAmount = body.amount;
     const paymentDate = body.received_on || body.payment_date || body.paymentDate;
     const paymentMethod = body.payment_method || body.paymentMethod || "cash";
     const referenceNumber = body.reference_number || body.referenceNumber;
     const notes = body.notes;
     const allowDuplicate = Boolean(body.allow_duplicate);
-    const adminName = body.admin_name || "Admin";
+    const adminName = context.fullName || body.admin_name || "Admin";
 
     // 1. Validation
     if (!playerId) {
@@ -189,11 +190,12 @@ export async function POST(request) {
       );
     }
 
-    // Verify student exists
+    // Verify student exists AND belongs to caller's institution
     const { data: student, error: studentErr } = await supabase
       .from("players")
       .select("id, name, school_id, primary_sport")
       .eq("id", playerId)
+      .eq("school_id", schoolId)
       .maybeSingle();
 
     if (studentErr || !student) {
@@ -360,7 +362,13 @@ export async function POST(request) {
 // Body: { payment_id, amount, received_on, billing_period, payment_method, reference_number, notes, admin_name }
 export async function PATCH(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const body = await request.json();
 
     const paymentId = body.payment_id || body.id;
@@ -368,11 +376,12 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Payment ID is required." }, { status: 400 });
     }
 
-    // Verify existing payment
+    // Verify existing payment belongs to caller's institution
     const { data: existing, error: existErr } = await supabase
       .from("student_fee_payments")
       .select("id, player_id, amount, received_on, payment_method, reference_number, receipt_number, notes, status")
       .eq("id", paymentId)
+      .eq("school_id", schoolId)
       .maybeSingle();
 
     if (existErr || !existing) {
@@ -499,11 +508,17 @@ export async function PATCH(request) {
 // Reversible soft-reversal using native 'voided' status
 export async function DELETE(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const { searchParams } = new URL(request.url);
     const paymentId = searchParams.get("payment_id") || searchParams.get("id");
     const reason = searchParams.get("reason") || "Reversed by administrator";
-    const adminName = searchParams.get("admin_name") || "Admin";
+    const adminName = context.fullName || searchParams.get("admin_name") || "Admin";
 
     if (!paymentId) {
       return NextResponse.json({ error: "Payment ID is required to reverse payment." }, { status: 400 });
@@ -513,6 +528,7 @@ export async function DELETE(request) {
       .from("student_fee_payments")
       .select("id, player_id, amount, receipt_number, notes, status")
       .eq("id", paymentId)
+      .eq("school_id", schoolId)
       .maybeSingle();
 
     if (existErr || !existing) {

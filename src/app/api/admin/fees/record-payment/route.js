@@ -1,16 +1,7 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { classifyStudentFeeEligibility } from "@/lib/fees";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
 const VALID_PAYMENT_METHODS = ["cash", "upi", "bank_transfer", "card", "cheque", "other"];
 
 /**
@@ -55,10 +46,15 @@ async function generateUniqueReceiptNumber(supabase, schoolId, dateStr) {
 // POST /api/admin/fees/record-payment
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
-    const schoolId = body.school_id || body.schoolId || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const playerId = body.player_id || body.playerId;
     const targetChargeId = body.charge_id || body.chargeId || null;
     const amount = body.amount;

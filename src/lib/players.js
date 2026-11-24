@@ -1,5 +1,3 @@
-import { supabase } from "@/lib/supabase";
-
 export const POSITIONS = [
   { value: "FW", label: "Forward (FW)" },
   { value: "MID", label: "Midfielder (MID)" },
@@ -142,74 +140,38 @@ export function calculateAge(dob) {
 }
 
 /**
- * Fetches all players/students with linked institution data
+ * Fetches players/students strictly via the authenticated admin API route
  */
 export async function fetchPlayers(schoolId = "all") {
   try {
-    const url = schoolId && schoolId !== "all" 
-      ? `/api/admin/players?school_id=${encodeURIComponent(schoolId)}` 
+    const url = schoolId && schoolId !== "all"
+      ? `/api/admin/players?school_id=${encodeURIComponent(schoolId)}`
       : "/api/admin/players";
 
     const res = await fetch(url, { cache: "no-store" });
-    if (res.ok) {
-      const json = await res.json();
-      return { data: json.data || [], error: null };
+    const json = await res.json();
+    if (!res.ok) {
+      return { data: [], error: json.error || "Failed to load students" };
     }
-
-    // Direct client fallback
-    let query = supabase
-      .from("players")
-      .select("*, institutions(id, name, institution_code, institution_type)")
-      .order("name", { ascending: true });
-
-    if (schoolId && schoolId !== "all") {
-      query = query.eq("school_id", schoolId);
-    }
-
-    const { data, error } = await query;
-    return { data: data || [], error: error?.message || null };
+    return { data: json.data || [], error: null };
   } catch (err) {
-    try {
-      const { data, error } = await supabase
-        .from("players")
-        .select("*, institutions(id, name, institution_code, institution_type)")
-        .order("name", { ascending: true });
-      return { data: data || [], error: error?.message || null };
-    } catch {
-      return { data: [], error: err.message || "Failed to load students" };
-    }
+    return { data: [], error: err.message || "Failed to load students" };
   }
 }
 
 /**
- * Fetches a single player/student by ID
+ * Fetches a single player/student by ID strictly via the authenticated admin API route
  */
 export async function fetchPlayerById(id) {
   try {
     const res = await fetch(`/api/admin/players?id=${encodeURIComponent(id)}`, { cache: "no-store" });
-    if (res.ok) {
-      const json = await res.json();
-      return { data: json.data || null, error: null };
+    const json = await res.json();
+    if (!res.ok) {
+      return { data: null, error: json.error || "Failed to load student profile" };
     }
-
-    const { data, error } = await supabase
-      .from("players")
-      .select("*, institutions(id, name, institution_code, institution_type)")
-      .eq("id", id)
-      .single();
-
-    return { data, error: error?.message || null };
+    return { data: json.data || null, error: null };
   } catch (err) {
-    try {
-      const { data, error } = await supabase
-        .from("players")
-        .select("*, institutions(id, name, institution_code, institution_type)")
-        .eq("id", id)
-        .single();
-      return { data, error: error?.message || null };
-    } catch {
-      return { data: null, error: err.message || "Failed to load student profile" };
-    }
+    return { data: null, error: err.message || "Failed to load student profile" };
   }
 }
 

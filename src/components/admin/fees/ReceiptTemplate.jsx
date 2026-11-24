@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useInstitution } from "@/context/InstitutionContext";
 
 // Official high-resolution fallback signature (PNG data URL)
 const DEFAULT_SIGNATURE_SRC =
@@ -360,6 +361,9 @@ export default function ReceiptTemplate({
   logoUrl,
   signatureUrl,
 }) {
+  const { institution } = useInstitution();
+  const activeInstitutionName = institution?.name || "Institution Sports Academy";
+  const activeInstitutionCode = institution?.institution_code || "";
   /* -------------------------------------------------
      DATA RESOLUTION
   ------------------------------------------------- */
@@ -551,8 +555,8 @@ export default function ReceiptTemplate({
   const fontStack =
     "'Roboto', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
-  // Safe logo and signature sources with inline fallbacks
-  const resolvedLogoUrl = logoUrl || "/lips-logo.png";
+  // Safe logo and signature sources
+  const resolvedLogoUrl = logoUrl || institution?.logo_url || null;
   const resolvedSignatureUrl = signatureUrl || "/signature.png";
 
   return (
@@ -592,7 +596,7 @@ export default function ReceiptTemplate({
           marginBottom: "6.5mm",
         }}
       >
-        {/* LOGO */}
+        {/* LOGO OR INSTITUTION NAME BADGE */}
         <div
           style={{
             width: "36%",
@@ -600,21 +604,43 @@ export default function ReceiptTemplate({
             alignItems: "center",
           }}
         >
-          <img
-            src={resolvedLogoUrl}
-            alt="Little India Public School"
-            onError={(e) => {
-              if (e.currentTarget.src !== DEFAULT_LOGO_URL) {
-                e.currentTarget.src = DEFAULT_LOGO_URL;
-              }
-            }}
-            style={{
-              width: "65mm",
-              maxHeight: "25mm",
-              objectFit: "contain",
-              display: "block",
-            }}
-          />
+          {resolvedLogoUrl ? (
+            <img
+              src={resolvedLogoUrl}
+              alt={activeInstitutionName}
+              style={{
+                width: "65mm",
+                maxHeight: "25mm",
+                objectFit: "contain",
+                display: "block",
+              }}
+            />
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+              <div
+                style={{
+                  color: colors.navy,
+                  fontSize: "15px",
+                  fontWeight: 800,
+                  lineHeight: 1.25,
+                }}
+              >
+                {activeInstitutionName}
+              </div>
+              {activeInstitutionCode ? (
+                <div
+                  style={{
+                    color: colors.darkGreen,
+                    fontSize: "10px",
+                    fontWeight: 700,
+                    letterSpacing: "1px",
+                  }}
+                >
+                  CODE: {activeInstitutionCode}
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
 
         {/* TITLE & MOTTO */}
@@ -684,8 +710,8 @@ export default function ReceiptTemplate({
             color: "#444444",
           }}
         >
-          This is to acknowledge the receipt of fee payment for the Little
-          India Public School Special Training Programme.
+          This is to acknowledge the receipt of fee payment for the{" "}
+          {activeInstitutionName} Special Training Programme.
         </div>
       </div>
 
@@ -989,23 +1015,25 @@ export default function ReceiptTemplate({
         >
           {/* LEFT: PRINCIPAL SIGNATURE */}
           <div>
-            <div style={{ marginBottom: "2.5mm", minHeight: "15mm" }}>
-              <img
-                src={resolvedSignatureUrl}
-                alt="Principal Signature"
-                onError={(e) => {
-                  if (e.currentTarget.src !== DEFAULT_SIGNATURE_SRC) {
-                    e.currentTarget.src = DEFAULT_SIGNATURE_SRC;
-                  }
-                }}
-                style={{
-                  height: "15mm",
-                  maxWidth: "48mm",
-                  objectFit: "contain",
-                  display: "block",
-                }}
-              />
-            </div>
+            {(signatureUrl || activeInstitutionCode === "LIPS-37") && (
+              <div style={{ marginBottom: "2.5mm", minHeight: "15mm" }}>
+                <img
+                  src={resolvedSignatureUrl}
+                  alt="Principal Signature"
+                  onError={(e) => {
+                    if (e.currentTarget.src !== DEFAULT_SIGNATURE_SRC) {
+                      e.currentTarget.src = DEFAULT_SIGNATURE_SRC;
+                    }
+                  }}
+                  style={{
+                    height: "15mm",
+                    maxWidth: "48mm",
+                    objectFit: "contain",
+                    display: "block",
+                  }}
+                />
+              </div>
+            )}
 
             <div
               style={{
@@ -1032,7 +1060,7 @@ export default function ReceiptTemplate({
                 fontSize: "11px",
               }}
             >
-              Principal (Little India Public School)
+              Principal ({activeInstitutionName})
             </div>
           </div>
 
@@ -1069,7 +1097,9 @@ export default function ReceiptTemplate({
                 lineHeight: 1.45,
               }}
             >
-              Thadaparambu, Malappuram, Kerala
+              {[institution?.address_line, institution?.city, institution?.district, institution?.state]
+                .filter(Boolean)
+                .join(", ") || "Official Campus"}
             </div>
           </div>
         </div>
@@ -1087,7 +1117,7 @@ export default function ReceiptTemplate({
           }}
         >
           <span>
-            Little India Public School Athletic Academy · Official Computer Generated Fee Receipt
+            {activeInstitutionName} · Official Computer Generated Fee Receipt
           </span>
           <span>Page 1 of 1</span>
         </div>

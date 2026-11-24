@@ -69,6 +69,14 @@ export default function StudentDashboardPage() {
     summary: { strong: 0, dev: 0, practice: 0, total: 0 },
   });
   const [attendanceData, setAttendanceData] = useState(null);
+  const [physicalMetrics, setPhysicalMetrics] = useState({
+    height_cm: null,
+    weight_kg: null,
+    bmi: null,
+    sprint_20m: null,
+    agility_t_test: null,
+    endurance_level: null,
+  });
 
   useEffect(() => {
     const fetchPlayerData = async () => {
@@ -132,16 +140,41 @@ export default function StudentDashboardPage() {
         history,
       });
 
-      // 3. Fetch Technical & Qualitative Stats
-      const { data: techStats } = await supabase
-        .from("session_technical_skills")
-        .select("*")
-        .eq("player_id", playerId);
+      // 3. Fetch Technical, Qualitative, Physical & Assessment Parameter Stats from Supabase
+      const [{ data: techStats }, { data: qualStats }, { data: physTests }, { data: assessRows }] =
+        await Promise.all([
+          supabase.from("session_technical_skills").select("*").eq("player_id", playerId),
+          supabase.from("session_qualitative_ratings").select("*").eq("player_id", playerId),
+          supabase
+            .from("physical_tests_monthly")
+            .select("*")
+            .eq("player_id", playerId)
+            .order("test_date", { ascending: false }),
+          supabase
+            .from("assessment_results")
+            .select("metric_value, assessment_parameters!inner(code, name, category)")
+            .eq("player_id", playerId)
+            .order("recorded_at", { ascending: false }),
+        ]);
 
-      const { data: qualStats } = await supabase
-        .from("session_qualitative_ratings")
-        .select("*")
-        .eq("player_id", playerId);
+      // Build map of latest assessment_results by parameter code
+      const latestParam = {};
+      (assessRows || []).forEach((r) => {
+        const code = r.assessment_parameters?.code;
+        if (code && latestParam[code] === undefined && r.metric_value !== null) {
+          latestParam[code] = Number(r.metric_value);
+        }
+      });
+
+      const latestPhysRow = physTests && physTests.length > 0 ? physTests[0] : null;
+      setPhysicalMetrics({
+        height_cm: latestParam.height_cm ?? null,
+        weight_kg: latestParam.weight_kg ?? null,
+        bmi: latestParam.bmi ?? null,
+        sprint_20m: latestParam.sprint_20m ?? latestPhysRow?.sprint_20m ?? null,
+        agility_t_test: latestParam.agility_t_test ?? latestPhysRow?.agility_t_test ?? null,
+        endurance_level: latestParam.endurance_level ?? latestPhysRow?.endurance_level ?? null,
+      });
 
       const getAvg = (arr, key, multiplier = 1) => {
         if (!arr || arr.length === 0) return 0;
@@ -151,17 +184,47 @@ export default function StudentDashboardPage() {
         return Math.round((sum / valid.length) * multiplier);
       };
 
+      const toScore100 = (code, fallbackVal = 0) =>
+        latestParam[code] !== undefined ? Math.round(latestParam[code] * 10) : fallbackVal;
+
       const mappedTech = [
-        { skill: "Drive & Control", value: getAvg(techStats, "drive_control_rating", 20) },
-        { skill: "Defend Ball", value: getAvg(techStats, "defend_ball_percent") },
-        { skill: "Receive", value: getAvg(techStats, "receive_ball_percent") },
-        { skill: "Pass", value: getAvg(techStats, "pass_accuracy_percent") },
-        { skill: "Shoot", value: getAvg(techStats, "shooting_accuracy") },
-        { skill: "Header", value: getAvg(techStats, "header_accuracy") },
-        { skill: "Tackle", value: getAvg(techStats, "tackle_success") },
-        { skill: "Right Foot", value: getAvg(techStats, "right_foot_accuracy") },
-        { skill: "Left Foot", value: getAvg(techStats, "left_foot_accuracy") },
-      ];
+        {
+          skill: "Ball Control",
+          value: toScore100("ball_control", getAvg(techStats, "drive_control_rating", 20)),
+        },
+        {
+          skill: "Dribbling",
+          value: toScore100("dribbling", getAvg(techStats, "receive_ball_percent")),
+        },
+        {
+          skill: "Passing",
+          value: toScore100("passing", getAvg(techStats, "pass_accuracy_percent")),
+        },
+        {
+          skill: "Shooting",
+          value: toScore100("shoot", getAvg(techStats, "shooting_accuracy")),
+        },
+        {
+          skill: "Tackling",
+          value: toScore100("tackle", getAvg(techStats, "tackle_success")),
+        },
+        {
+          skill: "Speed",
+          value: toScore100("speed", 0),
+        },
+        {
+          skill: "Acceleration",
+          value: toScore100("acceleration", 0),
+        },
+        {
+          skill: "Stamina",
+          value: toScore100("stamina", 0),
+        },
+        {
+          skill: "Strength",
+          value: toScore100("strength", 0),
+        },
+      ].filter((item) => item.value > 0);
 
       const mappedQual = [
         { name: "Balance & Stability", score: getAvg(qualStats, "balance_stability", 20) },
@@ -169,18 +232,17 @@ export default function StudentDashboardPage() {
         { name: "Positioning Sense", score: getAvg(qualStats, "positioning_sense", 20) },
         { name: "Pressure Management", score: getAvg(qualStats, "pressure_management", 20) },
         { name: "Adaptation", score: getAvg(qualStats, "adaptation", 20) },
-      ];
+      ].filter((item) => item.score > 0);
 
-      const mockPhysical = [
-        { name: "Speed with Ball", score: 85 },
-        { name: "Speed without Ball", score: 90 },
-        { name: "Endurance", score: 82 },
-      ];
+      const realPhysicalSkills = [
+        { name: "Speed", score: toScore100("speed", 0) },
+        { name: "Acceleration", score: toScore100("acceleration", 0) },
+        { name: "Stamina", score: toScore100("stamina", 0) },
+        { name: "Strength", score: toScore100("strength", 0) },
+      ].filter((item) => item.score > 0);
 
       const formattedTechSkills = mappedTech.map((t) => ({ name: t.skill, score: t.value }));
-      const allTrackedSkills = [...formattedTechSkills, ...mappedQual, ...mockPhysical].filter(
-        (s) => s.score > 0
-      );
+      const allTrackedSkills = [...formattedTechSkills, ...mappedQual];
       const sortedSkills = [...allTrackedSkills].sort((a, b) => b.score - a.score);
 
       const strengths = sortedSkills.slice(0, 3);
@@ -203,9 +265,9 @@ export default function StudentDashboardPage() {
       setPlayerInfo({
         name: player?.name || "Student Athlete",
         jersey: player?.jersey_number || "-",
-        position: player?.position || "Unassigned",
+        position: player?.position || "MID",
         photo_url: player?.photo_url || null,
-        institution_name: player?.institutions?.name || "LIPS Sports Academy",
+        institution_name: player?.institutions?.name || "Little India Public School",
         grade_class: player?.grade_class || null,
         attendance: `${sessionsAttended}/${totalSessions}`,
         attendancePercent,
@@ -213,11 +275,13 @@ export default function StudentDashboardPage() {
       });
 
       setTechnicalRadarData(mappedTech);
-      setSkillCategories([
-        { title: "1. Conditional Capacity (Physical)", skills: mockPhysical },
-        { title: "2. Coordinative Capacity (Qualitative)", skills: mappedQual },
-        { title: "3. Technical Capacity (10 Skills)", skills: formattedTechSkills },
-      ]);
+      setSkillCategories(
+        [
+          { title: "1. Physical & Athletic Ratings", skills: realPhysicalSkills },
+          { title: "2. Technical & Card Skill Ratings", skills: formattedTechSkills },
+          { title: "3. Coordinative Capacity (Qualitative)", skills: mappedQual },
+        ].filter((cat) => cat.skills.length > 0)
+      );
 
       setInsights({ strengths, weaknesses, summary });
       setIsLoading(false);
@@ -346,34 +410,46 @@ export default function StudentDashboardPage() {
             </div>
           </div>
 
-          {/* Card 2: Monthly Physical Tests */}
+          {/* Card 2: Physical Profile & Tests (Real Data from Supabase) */}
           <div className="bg-white border border-[#e5e7eb] rounded-2xl p-6 shadow-[0_4px_6px_rgba(0,0,0,0.05)] flex flex-col justify-between">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-blue-600" /> Monthly Physical Tests
+                <Activity className="w-4 h-4 text-blue-600" /> Physical Measurements
               </h3>
               <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                Latest Benchmark
+                Recorded Data
               </span>
             </div>
 
-            <div className="space-y-4 py-3">
+            <div className="space-y-3 py-3">
               <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">20m Sprint Speed</span>
-                <span className="font-bold text-slate-900">2.6s</span>
+                <span className="text-slate-500 font-medium">Height</span>
+                <span className="font-bold text-slate-900">
+                  {physicalMetrics.height_cm !== null ? `${physicalMetrics.height_cm} cm` : "Not recorded"}
+                </span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">Agility T-Test</span>
-                <span className="font-bold text-slate-900">8.2s</span>
+                <span className="text-slate-500 font-medium">Weight</span>
+                <span className="font-bold text-slate-900">
+                  {physicalMetrics.weight_kg !== null ? `${physicalMetrics.weight_kg} kg` : "Not recorded"}
+                </span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">Endurance Beep Test</span>
-                <span className="font-bold text-slate-900">Level 9</span>
+                <span className="text-slate-500 font-medium">BMI</span>
+                <span className="font-bold text-slate-900">
+                  {physicalMetrics.bmi !== null ? `${physicalMetrics.bmi} kg/m²` : "Not recorded"}
+                </span>
               </div>
+              {physicalMetrics.sprint_20m !== null && (
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-500 font-medium">20m Sprint Speed</span>
+                  <span className="font-bold text-slate-900">{physicalMetrics.sprint_20m}s</span>
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-slate-100 text-xs text-slate-400">
-              Monthly Evaluation Cycle
+              Live Anthropometric & Fitness Record
             </div>
           </div>
 

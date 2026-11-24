@@ -1,20 +1,37 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 // GET /api/admin/institutions
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
+
+    // Non-super-admins can ONLY read their own assigned institution
+    if (!context.isSuperAdmin) {
+      if (id && id !== context.schoolId) {
+        return NextResponse.json(
+          { error: "Forbidden: You can only view your own institution." },
+          { status: 403 }
+        );
+      }
+      const { data, error } = await supabase
+        .from("institutions")
+        .select("*")
+        .eq("id", context.schoolId)
+        .single();
+
+      if (error) {
+        return NextResponse.json({ error: "Institution not found." }, { status: 404 });
+      }
+      return NextResponse.json({ data: id ? data : [data] });
+    }
 
     if (id) {
       const { data, error } = await supabase
@@ -24,7 +41,7 @@ export async function GET(request) {
         .single();
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 404 });
+        return NextResponse.json({ error: "Institution not found." }, { status: 404 });
       }
       return NextResponse.json({ data });
     }
@@ -35,12 +52,12 @@ export async function GET(request) {
       .order("created_at", { ascending: false });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to fetch institutions." }, { status: 500 });
     }
 
     return NextResponse.json({ data: data || [] });
   } catch (err) {
-    return NextResponse.json({ error: err.message || "Failed to fetch institutions" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to fetch institutions" }, { status: 500 });
   }
 }
 
@@ -81,10 +98,16 @@ async function generateUniqueCode(supabase, name) {
   return `${prefix}-${Date.now().toString().slice(-4)}`;
 }
 
-// POST /api/admin/institutions (Create)
+// POST /api/admin/institutions (Create — Platform Super Admin only)
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ["super_admin"],
+      requireSchool: false,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
     let {
@@ -170,12 +193,24 @@ export async function POST(request) {
 // PATCH /api/admin/institutions (Update or Deactivate)
 export async function PATCH(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
     const { id, ...updates } = body;
 
     if (!id) {
       return NextResponse.json({ error: "Institution ID is required for update." }, { status: 400 });
+    }
+
+    if (!context.isSuperAdmin && id !== context.schoolId) {
+      return NextResponse.json(
+        { error: "Forbidden: You can only update your own institution." },
+        { status: 403 }
+      );
     }
 
     if (updates.institution_type) {

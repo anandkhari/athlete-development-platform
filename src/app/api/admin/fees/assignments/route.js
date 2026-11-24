@@ -1,16 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { classifyStudentFeeEligibility } from "@/lib/fees";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 /**
  * GET /api/admin/fees/assignments
@@ -19,10 +9,15 @@ const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
  */
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
 
-    const schoolId = searchParams.get("school_id") || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const feeStructureId = searchParams.get("fee_structure_id");
     const playerId = searchParams.get("player_id");
     const isPreview = searchParams.get("preview") === "true";
@@ -227,10 +222,15 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
-    const schoolId = body.school_id || body.schoolId || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const action = body.action || "assign_structure";
     const feeStructureId = body.fee_structure_id || body.feeStructureId;
     const playerId = body.player_id || body.playerId;

@@ -20,7 +20,7 @@ const LINKED_TABLES = [
 export async function getPlayerDeletionImpact(supabase, playerId) {
   const { data: player, error } = await supabase
     .from("players")
-    .select("id, name, status, photo_url")
+    .select("id, school_id, name, status, photo_url")
     .eq("id", playerId)
     .maybeSingle();
 

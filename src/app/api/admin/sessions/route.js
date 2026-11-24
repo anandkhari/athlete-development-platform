@@ -1,15 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, STAFF_ROLES } from "@/lib/server/authContext";
 
 /**
  * Normalizes sport string to standard code ('football', 'khokho', 'swimming', 'general')
@@ -23,16 +13,21 @@ function normalizeSport(s) {
   return lower;
 }
 
-// GET /api/admin/sessions?session_id=... OR ?school_id=...&month=YYYY-MM
+// GET /api/admin/sessions?session_id=... OR ?month=YYYY-MM
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const { searchParams } = new URL(request.url);
     const sessionId = searchParams.get("session_id");
-    const schoolId = searchParams.get("school_id") || LIPS_DEFAULT_SCHOOL_ID;
+    const schoolId = context.schoolId;
     const sportFilter = searchParams.get("sport"); // 'all', 'football', 'khokho', 'swimming'
 
-    // Case 1: Fetch single session with full attendance & player details
+    // Case 1: Fetch single session with full attendance & player details (scoped strictly to schoolId)
     if (sessionId) {
       const { data: session, error: sessErr } = await supabase
         .from("sessions")
@@ -41,6 +36,7 @@ export async function GET(request) {
           coaches (id, name, email)
         `)
         .eq("id", sessionId)
+        .eq("school_id", schoolId)
         .maybeSingle();
 
       if (sessErr || !session) {
@@ -274,11 +270,15 @@ export async function GET(request) {
 // POST /api/admin/sessions (Create Session & Attendance)
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
     const {
-      school_id = LIPS_DEFAULT_SCHOOL_ID,
       coach_id = null,
       session_date = new Date().toISOString().split("T")[0],
       session_type = "training",
@@ -286,6 +286,8 @@ export async function POST(request) {
       notes = null,
       attendance = [], // [ { player_id, present } ]
     } = body;
+
+    const school_id = context.schoolId;
 
     if (!school_id) {
       return NextResponse.json({ error: "school_id is required." }, { status: 400 });
@@ -369,7 +371,13 @@ export async function POST(request) {
 // PUT /api/admin/sessions (Edit Session Details & Attendance)
 export async function PUT(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const body = await request.json();
 
     const session_id = body.session_id || body.sessionId;
@@ -384,6 +392,18 @@ export async function PUT(request) {
 
     if (!session_id) {
       return NextResponse.json({ error: "session_id is required for update." }, { status: 400 });
+    }
+
+    // Verify session belongs to caller's institution before modifying
+    const { data: ownedSession } = await supabase
+      .from("sessions")
+      .select("id")
+      .eq("id", session_id)
+      .eq("school_id", schoolId)
+      .maybeSingle();
+
+    if (!ownedSession) {
+      return NextResponse.json({ error: "Session not found." }, { status: 404 });
     }
 
     const normalizedSportCode = normalizeSport(sport);
@@ -490,20 +510,24 @@ export async function PATCH(request) {
   return PUT(request);
 }
 
-// DELETE /api/admin/sessions?session_id=...&school_id=...
+// DELETE /api/admin/sessions?session_id=...
 export async function DELETE(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const { searchParams } = new URL(request.url);
     let sessionId = searchParams.get("session_id") || searchParams.get("id");
-    let schoolId = searchParams.get("school_id");
 
     // Also support JSON body if passed
     if (!sessionId && request.headers.get("content-type")?.includes("application/json")) {
       try {
         const body = await request.json();
         sessionId = body.session_id || body.sessionId || body.id;
-        if (!schoolId) schoolId = body.school_id || body.schoolId;
       } catch (e) {
         // ignore parse error if body is empty
       }
@@ -513,11 +537,12 @@ export async function DELETE(request) {
       return NextResponse.json({ error: "session_id is required." }, { status: 400 });
     }
 
-    // 1. Fetch the target session to verify existence and check institution access
+    // 1. Fetch the target session strictly within caller's institution
     const { data: session, error: fetchErr } = await supabase
       .from("sessions")
       .select("id, school_id, session_date, session_type, coach_id, coaches (id, name)")
       .eq("id", sessionId)
+      .eq("school_id", schoolId)
       .maybeSingle();
 
     if (fetchErr) {

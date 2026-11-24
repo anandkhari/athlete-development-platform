@@ -1,25 +1,35 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { getPlayerDeletionImpact } from "@/lib/server/playerDeletion";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 // GET /api/admin/players/deletion-impact?id=<uuid>
 // Reports whether a player can be permanently deleted, or has history and should be deactivated.
 export async function GET(request) {
   try {
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
     const id = new URL(request.url).searchParams.get("id");
     if (!id) {
       return NextResponse.json({ error: "Student ID is required." }, { status: 400 });
     }
 
-    const impact = await getPlayerDeletionImpact(getAdminClient(), id);
+    const supabase = getAdminSupabase();
+    // Strictly verify player belongs to caller's institution before exposing deletion impact
+    const { data: ownedPlayer } = await supabase
+      .from("players")
+      .select("id")
+      .eq("id", id)
+      .eq("school_id", context.schoolId)
+      .maybeSingle();
+
+    if (!ownedPlayer) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 });
+    }
+
+    const impact = await getPlayerDeletionImpact(supabase, id);
     if (!impact.player) {
       return NextResponse.json({ error: "Student not found." }, { status: 404 });
     }
@@ -30,6 +40,6 @@ export async function GET(request) {
       status: impact.player.status,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message || "Failed to check student records" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to check student records" }, { status: 500 });
   }
 }

@@ -1,52 +1,22 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
-
-const LIPS_DEFAULT_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
+import { requireTenantAuth, getAdminSupabase, STAFF_ROLES } from "@/lib/server/authContext";
 
 export async function GET(request) {
   try {
-    const supabase = getAdminClient();
-    const { searchParams } = new URL(request.url);
-    const requestedSchoolId = searchParams.get("school_id") || LIPS_DEFAULT_ID;
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: STAFF_ROLES,
+    });
+    if (errorResponse) return errorResponse;
 
-    // 1. Fetch Institution Details
-    let { data: institution } = await supabase
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
+
+    // 1. Fetch Institution Details strictly for caller's verified schoolId
+    const { data: institution } = await supabase
       .from("institutions")
       .select("*")
-      .eq("id", requestedSchoolId)
+      .eq("id", schoolId)
       .maybeSingle();
-
-    if (!institution) {
-      // Fallback: look for Little India Public School by name
-      const { data: fallbackSchool } = await supabase
-        .from("institutions")
-        .select("*")
-        .ilike("name", "%Little India%")
-        .maybeSingle();
-
-      institution = fallbackSchool;
-    }
-
-    if (!institution) {
-      // Default to first institution if still not found
-      const { data: firstSchool } = await supabase
-        .from("institutions")
-        .select("*")
-        .limit(1)
-        .maybeSingle();
-
-      institution = firstSchool;
-    }
-
-    const schoolId = institution?.id;
 
     // 2. Fetch Students for this Institution
     const { data: players, error: pError } = await supabase

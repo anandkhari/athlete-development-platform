@@ -6,7 +6,6 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
   Receipt,
   Search,
-  Filter,
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
@@ -16,21 +15,19 @@ import {
   Calendar,
   Sparkles,
   RefreshCw,
-  Info,
-  Clock,
-  Layers,
   CreditCard,
-  Users,
-  ChevronRight,
-  TrendingUp,
   ShieldCheck,
   Printer,
-  ChevronDown,
   Check,
-  Plus,
   Phone,
+  Sliders,
+  TrendingUp,
+  Users,
+  Wallet,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useInstitution } from "@/context/InstitutionContext";
 import RecordPaymentDialog from "@/components/admin/fees/RecordPaymentDialog";
 import ReceiptTemplate, { printReceipt } from "@/components/admin/fees/ReceiptTemplate";
 
@@ -56,7 +53,6 @@ function parseGuardianPhone(rawPhone) {
   const digits = primarySegment.replace(/\D/g, "");
   if (!digits || digits.length < 10) return null;
 
-  // Format 10-digit Indian mobile numbers with +91 / 91
   let last10 = null;
   if (digits.length === 10) {
     last10 = digits;
@@ -80,11 +76,11 @@ function parseGuardianPhone(rawPhone) {
 /**
  * Builds a personalised WhatsApp fee reminder URL for the student's parent/guardian
  */
-function buildWhatsAppUrl(student, monthLabel, waDigits) {
+function buildWhatsAppUrl(student, monthLabel, waDigits, schoolName = "Sports Academy") {
   if (!waDigits) return null;
   const studentName = student.name ? student.name.trim() : "Student";
   const amount = Number(student.outstanding ?? 0).toLocaleString("en-IN");
-  const message = `Hello,\n\nThis is the Sports Coordinator from Little India Public School.\n\nThis is a gentle reminder regarding the sports programme fee for ${studentName} for ${monthLabel}, amounting to ₹${amount}.\n\nKindly arrange the payment at your convenience.\n\nThank you for your cooperation.\n\nSports Coordinator\nLittle India Public School`;
+  const message = `Hello,\n\nThis is the Sports Coordinator from ${schoolName}.\n\nThis is a gentle reminder regarding the sports programme fee for ${studentName} for ${monthLabel}, amounting to ₹${amount}.\n\nKindly arrange the payment at your convenience.\n\nThank you for your cooperation.\n\nSports Coordinator\n${schoolName}`;
 
   return `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`;
 }
@@ -97,15 +93,14 @@ const SPORTS = [
 ];
 
 const PAYMENT_STATUSES = [
-  { value: "all", label: "All Statuses" },
+  { value: "all", label: "All Students" },
   { value: "unpaid", label: "Unpaid" },
-  { value: "partially_paid", label: "Partially Paid" },
-  { value: "paid", label: "Paid in Full" },
-  { value: "excess", label: "Excess Received" },
+  { value: "partially_paid", label: "Partial" },
+  { value: "paid", label: "Paid" },
+  { value: "excess", label: "Excess" },
   { value: "unbilled", label: "Unbilled" },
 ];
 
-// Helper: current default YYYY-MM
 function getDefaultMonth() {
   const now = new Date();
   const y = now.getFullYear();
@@ -113,10 +108,8 @@ function getDefaultMonth() {
   return `${y}-${m}`;
 }
 
-// In-Memory SWR Cache for fee ledger data (instant navigation back from profile)
 const feeLedgerCache = new Map();
 
-// Helper for safe JSON response parsing (prevents HTML SyntaxError)
 async function parseResponseJson(res, defaultErrorMessage = "Request failed") {
   const contentType = res.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
@@ -132,7 +125,6 @@ async function parseResponseJson(res, defaultErrorMessage = "Request failed") {
     }
   }
 
-  // Non-JSON response (e.g. HTML 500 error, auth redirect)
   const text = await res.text();
   console.warn("Non-JSON API response:", res.status, text.slice(0, 150));
   if (res.status === 401 || res.status === 403) {
@@ -148,6 +140,8 @@ function FeesManagementContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const { institution } = useInstitution();
+  const activeSchoolName = institution?.name || "Sports Academy";
 
   // Read initial query values from URL
   const urlMonth = searchParams.get("month");
@@ -157,10 +151,11 @@ function FeesManagementContent() {
 
   const initialMonth = urlMonth || getDefaultMonth();
   const initialSport = urlSport && SPORTS.some((s) => s.value === urlSport) ? urlSport : "all";
-  const initialStatus = urlStatus && PAYMENT_STATUSES.some((s) => s.value === urlStatus) ? urlStatus : "all";
+  const initialStatus =
+    urlStatus && PAYMENT_STATUSES.some((s) => s.value === urlStatus) ? urlStatus : "all";
   const initialQ = urlQ || "";
 
-  // 1. Core State (seeded from SWR cache if previously loaded)
+  // 1. Core State
   const [selectedMonth, setSelectedMonth] = useState(initialMonth);
   const [data, setData] = useState(() => feeLedgerCache.get(initialMonth) || null);
   const [standardFees, setStandardFees] = useState({});
@@ -168,17 +163,16 @@ function FeesManagementContent() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [notification, setNotification] = useState(null);
 
-  // Filters for Section C
+  // Filters for Student Ledger
   const [searchQuery, setSearchQuery] = useState(initialQ);
   const [selectedSportFilter, setSelectedSportFilter] = useState(initialSport);
   const [selectedStatusFilter, setSelectedStatusFilter] = useState(initialStatus);
 
-  // Synchronize state changes to URL search params (?month=...&sport=...&status=...&q=...)
+  // Sync state changes to URL search params
   useEffect(() => {
     const currentParams = new URLSearchParams(searchParams ? searchParams.toString() : "");
     let changed = false;
 
-    // Month
     const effectiveDefault = getDefaultMonth();
     if (selectedMonth && selectedMonth !== effectiveDefault) {
       if (currentParams.get("month") !== selectedMonth) {
@@ -190,7 +184,6 @@ function FeesManagementContent() {
       changed = true;
     }
 
-    // Sport
     if (selectedSportFilter && selectedSportFilter !== "all") {
       if (currentParams.get("sport") !== selectedSportFilter) {
         currentParams.set("sport", selectedSportFilter);
@@ -201,7 +194,6 @@ function FeesManagementContent() {
       changed = true;
     }
 
-    // Status
     if (selectedStatusFilter && selectedStatusFilter !== "all") {
       if (currentParams.get("status") !== selectedStatusFilter) {
         currentParams.set("status", selectedStatusFilter);
@@ -212,7 +204,6 @@ function FeesManagementContent() {
       changed = true;
     }
 
-    // Search query
     const trimmedQuery = searchQuery.trim();
     if (trimmedQuery) {
       if (currentParams.get("q") !== trimmedQuery) {
@@ -228,9 +219,16 @@ function FeesManagementContent() {
       const qs = currentParams.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
-  }, [selectedMonth, selectedSportFilter, selectedStatusFilter, searchQuery, pathname, router, searchParams]);
+  }, [
+    selectedMonth,
+    selectedSportFilter,
+    selectedStatusFilter,
+    searchQuery,
+    pathname,
+    router,
+    searchParams,
+  ]);
 
-  // Synchronize URL search params to local state when navigating Back/Forward
   useEffect(() => {
     const m = searchParams.get("month") || getDefaultMonth();
     const sp = searchParams.get("sport") || "all";
@@ -244,22 +242,35 @@ function FeesManagementContent() {
   }, [searchParams]);
 
   // Modals State
-  // Modal 1: Edit Standard Fee (Section A)
+  // Modal A: Dedicated Fee Settings & Monthly Projections Modal
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState("rates"); // 'rates' | 'projections'
+
+  useEffect(() => {
+    if (
+      searchParams.get("settings") === "1" ||
+      (typeof window !== "undefined" && window.location.hash === "#fee-settings")
+    ) {
+      setIsSettingsModalOpen(true);
+    }
+  }, [searchParams]);
+
+  // Modal 1: Edit Standard Fee
   const [editingStandardFee, setEditingStandardFee] = useState(null);
   const [standardFeeAmount, setStandardFeeAmount] = useState("");
   const [isSubmittingStandardFee, setIsSubmittingStandardFee] = useState(false);
 
-  // Modal 2: Generate Monthly Charges (Section B)
+  // Modal 2: Generate Monthly Charges
   const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
   const [isGeneratingCharges, setIsGeneratingCharges] = useState(false);
 
-  // Modal 3: Edit Individual Monthly Charge (Section B/C)
+  // Modal 3: Edit Individual Monthly Charge
   const [editingChargeStudent, setEditingChargeStudent] = useState(null);
   const [customChargeAmount, setCustomChargeAmount] = useState("");
   const [customChargeReason, setCustomChargeReason] = useState("");
   const [isSubmittingCustomCharge, setIsSubmittingCustomCharge] = useState(false);
 
-  // Modal 4: Record Payment Dialog (Section C)
+  // Modal 4: Record Payment Dialog
   const [paymentTargetStudent, setPaymentTargetStudent] = useState(null);
   const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
 
@@ -268,84 +279,58 @@ function FeesManagementContent() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [viewingReceipt, setViewingReceipt] = useState(null);
 
-  // 2. Data Fetching with SWR (Stale-While-Revalidate) & Safe Error Handling
-  const loadFeeData = useCallback(async (isSilent = false, forceReload = false) => {
-    const cached = feeLedgerCache.get(selectedMonth);
-    if (cached && !forceReload) {
-      setData(cached);
-      setIsLoading(false);
-      setIsRefreshing(true);
-    } else if (!isSilent) {
-      setIsLoading(true);
-    } else {
-      setIsRefreshing(true);
-    }
+  // 2. Data Fetching
+  const loadFeeData = useCallback(
+    async (isSilent = false, forceReload = false) => {
+      const cached = feeLedgerCache.get(selectedMonth);
+      if (cached && !forceReload) {
+        setData(cached);
+        setIsLoading(false);
+        setIsRefreshing(true);
+      } else if (!isSilent) {
+        setIsLoading(true);
+      } else {
+        setIsRefreshing(true);
+      }
 
-    try {
-      const [feesRes, standardRes] = await Promise.all([
-        fetch(`/api/admin/fees/student-fees?month=${encodeURIComponent(selectedMonth)}`, {
-          cache: "no-store",
-        }),
-        fetch("/api/admin/fees", { cache: "no-store" }),
-      ]);
+      try {
+        const [feesRes, standardRes] = await Promise.all([
+          fetch(`/api/admin/fees/student-fees?month=${encodeURIComponent(selectedMonth)}`, {
+            cache: "no-store",
+          }),
+          fetch("/api/admin/fees", { cache: "no-store" }),
+        ]);
 
-      const feesJson = await parseResponseJson(feesRes, "Failed to load fee records");
-      setData(feesJson);
-      feeLedgerCache.set(selectedMonth, feesJson);
+        const feesJson = await parseResponseJson(feesRes, "Failed to load fee records");
+        setData(feesJson);
+        feeLedgerCache.set(selectedMonth, feesJson);
 
-      if (standardRes.ok) {
-        const stdContentType = standardRes.headers.get("content-type") || "";
-        if (stdContentType.includes("application/json")) {
-          const sJson = await standardRes.json();
-          if (sJson.standard_fees) {
-            setStandardFees(sJson.standard_fees);
+        if (standardRes.ok) {
+          const stdContentType = standardRes.headers.get("content-type") || "";
+          if (stdContentType.includes("application/json")) {
+            const sJson = await standardRes.json();
+            if (sJson.standard_fees) {
+              setStandardFees(sJson.standard_fees);
+            }
           }
         }
+      } catch (err) {
+        console.error("Load fee data error:", err);
+        setNotification({
+          type: "error",
+          message: err.message || "Network error loading fee records.",
+        });
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
       }
-    } catch (err) {
-      console.error("Load fee data error:", err);
-      setNotification({ type: "error", message: err.message || "Network error loading fee records." });
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [selectedMonth]);
+    },
+    [selectedMonth]
+  );
 
   useEffect(() => {
     loadFeeData();
   }, [loadFeeData]);
-
-  // Navigation Tabs: 'mark-payments' | 'fee-settings'
-  const [activeTab, setActiveTab] = useState("mark-payments");
-
-  const handleNavigation = (tabKey) => {
-    setActiveTab(tabKey);
-    const targetId = tabKey === "mark-payments" ? "student-fee-ledger" : "fee-settings";
-    const el = document.getElementById(targetId);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (typeof window !== "undefined" && window.history?.pushState) {
-        window.history.pushState(null, "", `#${targetId}`);
-      }
-    }
-  };
-
-  // Synchronize active navigation tab with user scroll position
-  useEffect(() => {
-    const handleScroll = () => {
-      const ledgerEl = document.getElementById("student-fee-ledger");
-      if (!ledgerEl) return;
-      const rect = ledgerEl.getBoundingClientRect();
-      if (rect.top <= 240) {
-        setActiveTab("mark-payments");
-      } else {
-        setActiveTab("fee-settings");
-      }
-    };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   // Derived Month Label
   const monthLabel = useMemo(() => {
@@ -354,11 +339,14 @@ function FeesManagementContent() {
     return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   }, [selectedMonth]);
 
-  // 3. Actions: Edit Standard Fee (Section A)
+  // 3. Actions: Edit Standard Fee
   const handleOpenEditStandardFee = (sportKey, currentFee) => {
     setEditingStandardFee({
       sport: sportKey,
-      label: sportKey === "khokho" ? "Kho Kho" : sportKey.charAt(0).toUpperCase() + sportKey.slice(1),
+      label:
+        sportKey === "khokho"
+          ? "Kho Kho"
+          : sportKey.charAt(0).toUpperCase() + sportKey.slice(1),
       currentFee: currentFee || 0,
     });
     setStandardFeeAmount(currentFee ? String(currentFee) : "");
@@ -390,19 +378,22 @@ function FeesManagementContent() {
 
       setNotification({
         type: "success",
-        message: `Standard monthly fee for ${editingStandardFee.label} updated to ₹${numAmount.toLocaleString("en-IN")}. Changes will apply to future monthly charge generations.`,
+        message: `Standard monthly fee for ${editingStandardFee.label} updated to ₹${numAmount.toLocaleString("en-IN")}.`,
       });
       setEditingStandardFee(null);
       feeLedgerCache.delete(selectedMonth);
       loadFeeData(true, true);
     } catch (err) {
-      setNotification({ type: "error", message: err.message || "Failed to update standard fee." });
+      setNotification({
+        type: "error",
+        message: err.message || "Failed to update standard fee.",
+      });
     } finally {
       setIsSubmittingStandardFee(false);
     }
   };
 
-  // 4. Actions: Manual Generate Monthly Charges (Section B)
+  // 4. Actions: Manual Generate Monthly Charges
   const handleGenerateMonthlyCharges = async () => {
     setIsGeneratingCharges(true);
     try {
@@ -422,16 +413,20 @@ function FeesManagementContent() {
         message: json.message || `Monthly charges successfully created for ${monthLabel}.`,
       });
       setIsGenerateModalOpen(false);
+      setIsSettingsModalOpen(false);
       feeLedgerCache.delete(selectedMonth);
       loadFeeData(true, true);
     } catch (err) {
-      setNotification({ type: "error", message: err.message || "Failed to generate monthly charges." });
+      setNotification({
+        type: "error",
+        message: err.message || "Failed to generate monthly charges.",
+      });
     } finally {
       setIsGeneratingCharges(false);
     }
   };
 
-  // 5. Actions: Edit Individual Monthly Charge (Section B/C)
+  // 5. Actions: Edit Individual Monthly Charge
   const handleOpenEditCharge = (student) => {
     setEditingChargeStudent(student);
     setCustomChargeAmount(String(student.charge_amount || student.standard_rate || 0));
@@ -497,7 +492,48 @@ function FeesManagementContent() {
     setIsHistoryModalOpen(true);
   };
 
-  // Filtered Students for Section C
+  // Counts by status (scoped by sport + search query so status pills show accurate live numbers)
+  const statusCounts = useMemo(() => {
+    const counts = {
+      all: 0,
+      unpaid: 0,
+      partially_paid: 0,
+      paid: 0,
+      excess: 0,
+      unbilled: 0,
+      leftForPayment: 0,
+    };
+    if (!data?.students) return counts;
+
+    let baseList = data.students;
+    if (selectedSportFilter && selectedSportFilter !== "all") {
+      baseList = baseList.filter((s) => s.sport_key === selectedSportFilter);
+    }
+    if (searchQuery && searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      baseList = baseList.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.student_id.toLowerCase().includes(q) ||
+          s.grade_class.toLowerCase().includes(q) ||
+          (s.guardian_name && s.guardian_name.toLowerCase().includes(q)) ||
+          (s.guardian_phone && s.guardian_phone.toLowerCase().includes(q))
+      );
+    }
+
+    counts.all = baseList.length;
+    baseList.forEach((s) => {
+      if (counts[s.payment_status] !== undefined) {
+        counts[s.payment_status] += 1;
+      }
+      if (s.payment_status === "unpaid" || s.payment_status === "partially_paid") {
+        counts.leftForPayment += 1;
+      }
+    });
+    return counts;
+  }, [data?.students, selectedSportFilter, searchQuery]);
+
+  // Filtered Students for the Main Ledger
   const filteredStudents = useMemo(() => {
     if (!data?.students) return [];
     let list = data.students;
@@ -525,46 +561,6 @@ function FeesManagementContent() {
     return list;
   }, [data?.students, selectedSportFilter, selectedStatusFilter, searchQuery]);
 
-  // Dynamic counts for the currently active filters in Section C
-  const filteredStats = useMemo(() => {
-    const total = filteredStudents.length;
-    let leftForPayment = 0;
-    let unpaidCount = 0;
-    let partialCount = 0;
-    let paidCount = 0;
-    let unbilledCount = 0;
-    let filteredOutstanding = 0;
-    let filteredCollected = 0;
-
-    filteredStudents.forEach((s) => {
-      filteredOutstanding += Number(s.outstanding || 0);
-      filteredCollected += Number(s.total_paid || 0);
-
-      if (s.payment_status === "unpaid") {
-        unpaidCount += 1;
-        leftForPayment += 1;
-      } else if (s.payment_status === "partially_paid") {
-        partialCount += 1;
-        leftForPayment += 1;
-      } else if (s.payment_status === "paid" || s.payment_status === "excess") {
-        paidCount += 1;
-      } else if (s.payment_status === "unbilled") {
-        unbilledCount += 1;
-      }
-    });
-
-    return {
-      total,
-      leftForPayment,
-      unpaidCount,
-      partialCount,
-      paidCount,
-      unbilledCount,
-      filteredOutstanding,
-      filteredCollected,
-    };
-  }, [filteredStudents]);
-
   const projection = data?.projection || {
     by_sport: [],
     total_projected_revenue: 0,
@@ -581,30 +577,36 @@ function FeesManagementContent() {
     unbilled_count: 0,
   };
 
+  const collectionRate =
+    summary.total_billed > 0
+      ? Math.min(100, Math.round((summary.total_collected / summary.total_billed) * 100))
+      : 0;
+
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-16">
-      {/* 1. TOP APPLICATION HEADER */}
-      <div className="bg-white border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-0">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3">
+    <div className="min-h-screen bg-[#f4f7fc] text-slate-800 pb-16">
+      {/* 1. CLEAN STICKY SAAS HEADER */}
+      <div className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold text-[#1b74e4] uppercase tracking-wider bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100">
-                  Financial Operations
+                <span className="text-[10px] font-extrabold text-[#1b74e4] uppercase tracking-wider bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100">
+                  Fee Ledger
                 </span>
                 <span className="text-slate-300">·</span>
-                <span className="text-xs font-semibold text-slate-500">LIPS Sports Tracker</span>
+                <span className="text-xs font-semibold text-slate-500 truncate max-w-[240px]">
+                  {activeSchoolName}
+                </span>
               </div>
-              <h1 className="text-2xl font-black text-slate-950 tracking-tight mt-0.5">
-                Fee Management
+              <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight mt-0.5">
+                Student Fees &amp; Collections
               </h1>
             </div>
 
-            {/* Header Controls: Month Picker & Sync */}
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3 py-1.5 shadow-2xs">
-                <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                <span className="text-xs font-bold text-slate-700">Billing Month:</span>
+            {/* Header Actions: Month Picker + Quick Generate + Fee Settings Modal Button + Refresh */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 shadow-2xs">
+                <Calendar className="w-3.5 h-3.5 text-[#1b74e4] shrink-0" />
                 <input
                   type="month"
                   value={selectedMonth}
@@ -613,54 +615,53 @@ function FeesManagementContent() {
                 />
               </div>
 
+              {(summary.unbilled_count > 0 || summary.billed_count === 0) && (
+                <button
+                  type="button"
+                  onClick={() => setIsGenerateModalOpen(true)}
+                  disabled={isLoading}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1b74e4] hover:bg-[#155fc0] text-white font-bold text-xs shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Generate Month Fees</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsTab("rates");
+                  setIsSettingsModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+              >
+                <Sliders className="w-3.5 h-3.5 text-[#38bdf8]" />
+                <span>Fee Settings &amp; Projections</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => loadFeeData(true, true)}
                 disabled={isRefreshing || isLoading}
-                className="p-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-                title="Refresh fee data"
+                className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                title="Refresh fee ledger"
               >
-                <RefreshCw className={cn("w-4 h-4", isRefreshing && "animate-spin text-[#1b74e4]")} />
+                <RefreshCw
+                  className={cn("w-4 h-4", isRefreshing && "animate-spin text-[#1b74e4]")}
+                />
               </button>
             </div>
-          </div>
-
-          {/* Horizontal Navigation Links (Matching Student Profile tabs styling) */}
-          <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto scrollbar-none pt-2 -mb-px px-1">
-            <button
-              type="button"
-              onClick={() => handleNavigation("mark-payments")}
-              className={cn(
-                "pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer whitespace-nowrap",
-                activeTab === "mark-payments"
-                  ? "border-blue-600 text-blue-600"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              )}
-            >
-              Mark Payments
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigation("fee-settings")}
-              className={cn(
-                "pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer whitespace-nowrap",
-                activeTab === "fee-settings"
-                  ? "border-blue-600 text-blue-600"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              )}
-            >
-              Fee Settings
-            </button>
           </div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+      {/* 2. MAIN WORKSPACE: COMPACT KPI STRIP + STUDENT LEDGER IMMEDIATELY VISIBLE */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 space-y-4">
         {/* Notification Toast */}
         {notification && (
           <div
             className={cn(
-              "p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs font-medium animate-in fade-in duration-200",
+              "p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs font-medium animate-in fade-in duration-200",
               notification.type === "success"
                 ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                 : "bg-rose-50 border-rose-200 text-rose-800"
@@ -683,314 +684,203 @@ function FeesManagementContent() {
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* SECTION A: FEE SETTINGS (Single Place to Configure Standard Monthly Fees)  */}
-        {/* ========================================================================= */}
-        <div id="fee-settings" className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-4 scroll-mt-32">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+        {/* COMPACT 4-CARD KPI STRIP */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Collected */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-center justify-between">
             <div>
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-blue-50 text-[#1b74e4] flex items-center justify-center font-black text-xs">
-                  A
-                </span>
-                <h2 className="text-lg font-bold text-slate-900 tracking-tight">Fee Settings</h2>
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Configure standard monthly fees by sport. Changes apply only to future monthly charge generations.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Standard Programme · 100% Scholarship athletes excluded</span>
-            </div>
-          </div>
-
-          {/* Standard Fees Cards / Table */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-            {[
-              { sport: "football", label: "Football", icon: "⚽", defaultRate: 2500 },
-              { sport: "khokho", label: "Kho Kho", icon: "🏃", defaultRate: 2000 },
-              { sport: "swimming", label: "Swimming", icon: "🏊", defaultRate: 3000 },
-            ].map((s) => {
-              const currentConfig = standardFees[s.sport];
-              const feeAmount = currentConfig?.monthly_fee ?? s.defaultRate;
-              const isConfigured = currentConfig?.is_configured ?? true;
-
-              return (
-                <div
-                  key={s.sport}
-                  className="p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl p-2 rounded-xl bg-white shadow-2xs border border-slate-200/70">
-                      {s.icon}
-                    </span>
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900">{s.label}</h3>
-                      <p className="text-[11px] text-slate-500 font-medium">Standard Programme</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <span className="font-mono text-base font-black text-slate-900 block">
-                        ₹{feeAmount.toLocaleString("en-IN")}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
-                        / month
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEditStandardFee(s.sport, feeAmount)}
-                      className="p-2 text-slate-400 hover:text-[#1b74e4] hover:bg-blue-50 rounded-xl transition-colors cursor-pointer"
-                      title={`Edit ${s.label} Standard Fee`}
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* SECTION B: MONTHLY FEES AND PROJECTION                                    */}
-        {/* ========================================================================= */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-blue-50 text-[#1b74e4] flex items-center justify-center font-black text-xs">
-                  B
-                </span>
-                <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                  Monthly Fees & Projection for {monthLabel}
-                </h2>
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Informational revenue projection (Active Standard Students × Standard Monthly Fee) and manual charge generation.
-              </p>
-            </div>
-
-            {/* Action: Manual Generation Button */}
-            <div className="flex items-center gap-3">
-              {summary.billed_count > 0 ? (
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3.5 py-2 rounded-2xl border border-emerald-200">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Charges Generated for {summary.billed_count} Students</span>
-                </div>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => setIsGenerateModalOpen(true)}
-                disabled={isLoading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#1b74e4] hover:bg-[#155fc0] text-white font-bold text-xs shadow-sm shadow-[#1b74e4]/20 transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Generate Monthly Fees</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Missing Fee Config Warning */}
-          {projection.missing_fee_configs && projection.missing_fee_configs.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2.5">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-              <span>
-                Missing standard fee configuration for: <strong>{projection.missing_fee_configs.join(", ")}</strong>. Please configure in Fee Settings above before generating charges for these sports.
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block">
+                Collected ({monthLabel})
+              </span>
+              <span className="font-mono text-lg sm:text-xl font-black text-slate-900 mt-0.5 block">
+                ₹{summary.total_collected.toLocaleString("en-IN")}
+              </span>
+              <span className="text-[11px] text-slate-500 font-medium">
+                {collectionRate}% of billed collected
               </span>
             </div>
-          )}
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Wallet className="w-5 h-5" />
+            </div>
+          </div>
 
-          {/* Projection Table */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/90">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
-                <tr>
-                  <th className="py-3 px-4">Sport Discipline</th>
-                  <th className="py-3 px-4 text-center">Active Standard Students</th>
-                  <th className="py-3 px-4 text-right">Standard Monthly Fee</th>
-                  <th className="py-3 px-4 text-right">Projected Revenue</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                {projection.by_sport.map((row) => (
-                  <tr key={row.sport} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3 px-4 flex items-center gap-2.5">
-                      <span className="text-base">
-                        {row.sport === "football" ? "⚽" : row.sport === "khokho" ? "🏃" : "🏊"}
-                      </span>
-                      <span className="font-bold text-slate-900">{row.sport_label}</span>
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 font-bold text-slate-800">
-                        {row.active_students}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono">
-                      {row.has_fee_config ? (
-                        `₹${row.standard_fee?.toLocaleString("en-IN")}`
-                      ) : (
-                        <span className="text-rose-500 font-bold">Not configured</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                      ₹{row.projected_revenue.toLocaleString("en-IN")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot className="bg-slate-50/80 font-bold text-slate-900 border-t-2 border-slate-200">
-                <tr>
-                  <td className="py-3 px-4 uppercase tracking-wider text-[11px]">Total Projection</td>
-                  <td className="py-3 px-4 text-center text-sm font-black">
-                    {projection.total_eligible_students}
-                  </td>
-                  <td className="py-3 px-4 text-right text-slate-400 font-normal">—</td>
-                  <td className="py-3 px-4 text-right font-mono text-base font-black text-[#1b74e4]">
-                    ₹{projection.total_projected_revenue.toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+          {/* Pending / Due */}
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedStatusFilter(selectedStatusFilter === "unpaid" ? "all" : "unpaid")
+            }
+            className="text-left bg-white hover:border-rose-300 rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-center justify-between transition-all cursor-pointer"
+            title="Click to filter unpaid students"
+          >
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 block">
+                Pending Balance
+              </span>
+              <span className="font-mono text-lg sm:text-xl font-black text-rose-600 mt-0.5 block">
+                ₹{summary.total_outstanding.toLocaleString("en-IN")}
+              </span>
+              <span className="text-[11px] text-slate-500 font-medium">
+                Tap to view unpaid students
+              </span>
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+          </button>
+
+          {/* Left to Pay */}
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedStatusFilter(selectedStatusFilter === "unpaid" ? "all" : "unpaid")
+            }
+            className="text-left bg-white hover:border-amber-300 rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-center justify-between transition-all cursor-pointer"
+          >
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 block">
+                Students Left to Pay
+              </span>
+              <span className="font-mono text-lg sm:text-xl font-black text-slate-900 mt-0.5 block">
+                {statusCounts.leftForPayment}{" "}
+                <span className="text-xs font-bold text-slate-500">students</span>
+              </span>
+              <span className="text-[11px] text-slate-500 font-medium">
+                {statusCounts.unpaid} unpaid · {statusCounts.partially_paid} partial
+              </span>
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+          </button>
+
+          {/* Total Billed & Quick Settings Link */}
+          <div
+            onClick={() => {
+              setSettingsTab("projections");
+              setIsSettingsModalOpen(true);
+            }}
+            className="bg-white hover:border-blue-300 rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-center justify-between transition-all cursor-pointer"
+            title="Click to open Monthly Projections & Fee Settings"
+          >
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#1b74e4] block">
+                Total Demanded
+              </span>
+              <span className="font-mono text-lg sm:text-xl font-black text-slate-900 mt-0.5 block">
+                ₹{summary.total_billed.toLocaleString("en-IN")}
+              </span>
+              <span className="text-[11px] text-[#1b74e4] font-semibold">
+                {summary.billed_count} billed · View projections →
+              </span>
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#1b74e4] flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5" />
+            </div>
           </div>
         </div>
 
         {/* ========================================================================= */}
-        {/* SECTION C: STUDENT MONTHLY FEES & PAYMENTS                                */}
+        {/* PRIMARY VIEW: STUDENT FEE LEDGER & PAYMENTS                               */}
         {/* ========================================================================= */}
-        <div id="student-fee-ledger" className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-5 scroll-mt-32">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-blue-50 text-[#1b74e4] flex items-center justify-center font-black text-xs">
-                  C
-                </span>
-                <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                  Student Fee Ledger & Collections
-                </h2>
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Manage individual student monthly charges, custom adjustments, and record actual money received.
-              </p>
+        <div
+          id="student-fee-ledger"
+          className="bg-white rounded-3xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4"
+        >
+          {/* Search + Sport Filter + 1-Tap Status Filter Pills */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            {/* 1-Tap Status Filter Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1 lg:pb-0">
+              {[
+                { key: "all", label: "All", count: statusCounts.all },
+                {
+                  key: "unpaid",
+                  label: "Unpaid",
+                  count: statusCounts.unpaid,
+                  activeClass: "bg-rose-600 text-white border-rose-600",
+                },
+                {
+                  key: "partially_paid",
+                  label: "Partial",
+                  count: statusCounts.partially_paid,
+                  activeClass: "bg-amber-500 text-white border-amber-500",
+                },
+                {
+                  key: "paid",
+                  label: "Paid",
+                  count: statusCounts.paid,
+                  activeClass: "bg-emerald-600 text-white border-emerald-600",
+                },
+                ...(statusCounts.unbilled > 0
+                  ? [
+                      {
+                        key: "unbilled",
+                        label: "Unbilled",
+                        count: statusCounts.unbilled,
+                      },
+                    ]
+                  : []),
+              ].map((pill) => {
+                const isActive = selectedStatusFilter === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setSelectedStatusFilter(pill.key)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap",
+                      isActive
+                        ? pill.activeClass || "bg-slate-900 text-white border-slate-900 shadow-2xs"
+                        : "bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80"
+                    )}
+                  >
+                    <span>{pill.label}</span>
+                    <span
+                      className={cn(
+                        "px-1.5 py-0.2 rounded-md text-[10px] font-mono font-black",
+                        isActive ? "bg-white/20 text-white" : "bg-white text-slate-700"
+                      )}
+                    >
+                      {pill.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Financial Summary Pills */}
-            <div className="flex items-center flex-wrap gap-2 text-xs">
-              <div className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200">
-                <span className="text-rose-600 block text-[10px] uppercase font-bold">Left for Payment</span>
-                <span className="font-mono font-black text-rose-800">
-                  {filteredStats.leftForPayment} {filteredStats.leftForPayment === 1 ? "Student" : "Students"}
-                </span>
-              </div>
-              <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Demanded</span>
-                <span className="font-mono font-bold text-slate-900">₹{summary.total_billed.toLocaleString("en-IN")}</span>
-              </div>
-              <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                <span className="text-emerald-600 block text-[10px] uppercase font-bold">Collected</span>
-                <span className="font-mono font-bold text-emerald-800">₹{summary.total_collected.toLocaleString("en-IN")}</span>
-              </div>
-              <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200">
-                <span className="text-amber-600 block text-[10px] uppercase font-bold">Outstanding</span>
-                <span className="font-mono font-bold text-amber-800">₹{summary.total_outstanding.toLocaleString("en-IN")}</span>
-              </div>
-              {summary.total_excess > 0 && (
-                <div className="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200">
-                  <span className="text-blue-600 block text-[10px] uppercase font-bold">Excess</span>
-                  <span className="font-mono font-bold text-blue-800">₹{summary.total_excess.toLocaleString("en-IN")}</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Filter Bar */}
-          <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-sm">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            {/* Search Input & Sport Selector */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search athlete, ID, guardian, or phone..."
+                  placeholder="Search student, ID, parent, phone..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#258cf4]/20 focus:border-[#258cf4] transition-all"
+                  className="w-full pl-8 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#258cf4]/20 focus:border-[#258cf4] transition-all"
                 />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <select
-                  value={selectedSportFilter}
-                  onChange={(e) => setSelectedSportFilter(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-                >
-                  {SPORTS.map((sp) => (
-                    <option key={sp.value} value={sp.value}>
-                      {sp.label}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={selectedStatusFilter}
-                  onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-                >
-                  {PAYMENT_STATUSES.map((st) => (
-                    <option key={st.value} value={st.value}>
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Live Filtered Student Payment Breakdown Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50/90 border border-slate-200/80 px-3.5 py-2.5 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-100/90 text-rose-800 font-bold border border-rose-200">
-                  <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                  <span>
-                    {filteredStats.leftForPayment} {filteredStats.leftForPayment === 1 ? "student" : "students"} left for payment
-                  </span>
-                  {filteredStats.filteredOutstanding > 0 && (
-                    <span className="font-mono text-[11px] text-rose-700">
-                      (₹{filteredStats.filteredOutstanding.toLocaleString("en-IN")} due)
-                    </span>
-                  )}
-                </span>
-
-                {filteredStats.unpaidCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold">
-                    Unpaid: <strong className="text-rose-600">{filteredStats.unpaidCount}</strong>
-                  </span>
-                )}
-
-                {filteredStats.partialCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold">
-                    Partially Paid: <strong className="text-amber-600">{filteredStats.partialCount}</strong>
-                  </span>
-                )}
-
-                <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold">
-                  Paid: <strong className="text-emerald-600">{filteredStats.paidCount}</strong>
-                </span>
-
-                {filteredStats.unbilledCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-500 text-[11px] font-semibold">
-                    Unbilled: <strong>{filteredStats.unbilledCount}</strong>
-                  </span>
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 )}
               </div>
 
-              <div className="text-[11px] font-semibold text-slate-500">
-                Showing <strong className="text-slate-800">{filteredStats.total}</strong> of{" "}
-                <strong className="text-slate-800">{data?.students?.length || 0}</strong> students
-              </div>
+              <select
+                value={selectedSportFilter}
+                onChange={(e) => setSelectedSportFilter(e.target.value)}
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
+              >
+                {SPORTS.map((sp) => (
+                  <option key={sp.value} value={sp.value}>
+                    {sp.icon ? `${sp.icon} ${sp.label}` : sp.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -1003,13 +893,13 @@ function FeesManagementContent() {
               </div>
             ) : filteredStudents.length === 0 ? (
               <div className="py-12 text-center text-slate-400 text-xs rounded-2xl border border-slate-200/90 bg-slate-50/40">
-                No student fee records found matching filters.
+                No student fee records found matching your filters.
               </div>
             ) : (
               filteredStudents.map((student) => {
                 const phoneInfo = parseGuardianPhone(student.guardian_phone);
                 const whatsappUrl = phoneInfo
-                  ? buildWhatsAppUrl(student, monthLabel, phoneInfo.waDigits)
+                  ? buildWhatsAppUrl(student, monthLabel, phoneInfo.waDigits, activeSchoolName)
                   : null;
 
                 return (
@@ -1031,9 +921,15 @@ function FeesManagementContent() {
                             {student.name}
                           </Link>
                           <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 mt-0.5">
-                            <span className="font-mono font-semibold text-slate-600">{student.student_id}</span>
+                            <span className="font-mono font-semibold text-slate-600">
+                              {student.student_id}
+                            </span>
                             <span>·</span>
                             <span>Class {student.grade_class}</span>
+                            <span>·</span>
+                            <span className="font-semibold text-slate-700">
+                              {student.sport_label}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -1042,12 +938,12 @@ function FeesManagementContent() {
                         {student.payment_status === "paid" && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                             <Check className="w-3 h-3 stroke-[3]" />
-                            <span>Paid in Full</span>
+                            <span>Paid</span>
                           </span>
                         )}
                         {student.payment_status === "partially_paid" && (
                           <span className="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                            Partially Paid
+                            Partial
                           </span>
                         )}
                         {student.payment_status === "unpaid" && (
@@ -1057,7 +953,7 @@ function FeesManagementContent() {
                         )}
                         {student.payment_status === "excess" && (
                           <span className="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                            +₹{student.excess.toLocaleString("en-IN")} Excess
+                            +₹{student.excess.toLocaleString("en-IN")}
                           </span>
                         )}
                         {student.payment_status === "unbilled" && (
@@ -1068,37 +964,11 @@ function FeesManagementContent() {
                       </div>
                     </div>
 
-                    {/* Profile Details: Guardian & Sport/Programme */}
-                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50/80 border border-slate-100 p-2.5 text-xs">
-                      <div className="min-w-0">
-                        <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 block">
-                          Parent / Guardian
-                        </span>
-                        <span className="font-semibold text-slate-800 truncate block mt-0.5">
-                          {student.guardian_name || "Not on file"}
-                        </span>
-                        <span className="text-[11px] text-slate-500 block truncate">
-                          {phoneInfo ? phoneInfo.displayPhone : "No valid phone"}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 block">
-                          Sport & Programme
-                        </span>
-                        <span className="font-bold text-slate-800 block truncate mt-0.5">
-                          {student.sport_label}
-                        </span>
-                        <span className="text-[10px] text-slate-500 font-medium uppercase block">
-                          Standard Batch
-                        </span>
-                      </div>
-                    </div>
-
                     {/* Financial Breakdown: Monthly Fee, Received, Outstanding Balance */}
                     <div className="grid grid-cols-3 gap-2 text-xs">
-                      <div className="rounded-xl border border-slate-200/80 bg-white p-2.5">
+                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5">
                         <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                          Monthly Fee
+                          Fee
                         </span>
                         {student.is_charged ? (
                           <div className="flex items-center gap-1 mt-0.5">
@@ -1123,7 +993,7 @@ function FeesManagementContent() {
 
                       <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-2.5">
                         <span className="text-[10px] uppercase font-bold text-emerald-700 block">
-                          Received
+                          Paid
                         </span>
                         <div className="flex items-center gap-1 mt-0.5">
                           <span className="font-mono text-sm font-bold text-emerald-800">
@@ -1156,7 +1026,7 @@ function FeesManagementContent() {
                             student.outstanding > 0 ? "text-rose-700" : "text-slate-400"
                           )}
                         >
-                          Outstanding
+                          Balance
                         </span>
                         <span
                           className={cn(
@@ -1169,53 +1039,13 @@ function FeesManagementContent() {
                       </div>
                     </div>
 
-                    {/* Prominent Contact Actions next to each other + Payment Action */}
-                    <div className="space-y-2 pt-0.5">
-                      <div className="grid grid-cols-2 gap-2">
-                        {phoneInfo ? (
-                          <a
-                            href={phoneInfo.telHref}
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 text-[#1b74e4] border border-blue-200/90 hover:bg-[#1b74e4] hover:text-white font-bold text-xs transition-all shadow-2xs"
-                          >
-                            <Phone className="w-3.5 h-3.5 shrink-0" />
-                            <span>Call Parent</span>
-                          </a>
-                        ) : (
-                          <span
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 font-semibold text-xs cursor-not-allowed"
-                            title="No valid parent phone number on file"
-                          >
-                            <Phone className="w-3.5 h-3.5 shrink-0" />
-                            <span>Call Unavailable</span>
-                          </span>
-                        )}
-
-                        {whatsappUrl ? (
-                          <a
-                            href={whatsappUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#25D366]/15 text-[#15803d] border border-[#25D366]/40 hover:bg-[#25D366] hover:text-white font-bold text-xs transition-all shadow-2xs"
-                          >
-                            <WhatsAppIcon className="w-4 h-4 shrink-0" />
-                            <span>WhatsApp</span>
-                          </a>
-                        ) : (
-                          <span
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 font-semibold text-xs cursor-not-allowed"
-                            title="No valid parent phone number on file"
-                          >
-                            <WhatsAppIcon className="w-4 h-4 shrink-0" />
-                            <span>WhatsApp Unavailable</span>
-                          </span>
-                        )}
-                      </div>
-
+                    {/* Action Row: Record Payment + Call + WhatsApp */}
+                    <div className="flex items-center gap-2 pt-0.5">
                       {student.is_charged ? (
                         <button
                           type="button"
                           onClick={() => handleOpenRecordPayment(student)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
                         >
                           <CreditCard className="w-3.5 h-3.5" />
                           <span>Record Payment</span>
@@ -1224,10 +1054,32 @@ function FeesManagementContent() {
                         <button
                           type="button"
                           onClick={() => setIsGenerateModalOpen(true)}
-                          className="w-full py-2 rounded-xl border border-blue-200 bg-blue-50/50 text-xs text-[#1b74e4] hover:bg-blue-50 font-bold transition-colors cursor-pointer"
+                          className="flex-1 py-2.5 rounded-xl border border-blue-200 bg-blue-50/50 text-xs text-[#1b74e4] hover:bg-blue-50 font-bold transition-colors cursor-pointer"
                         >
-                          Generate First
+                          Generate Fee First
                         </button>
+                      )}
+
+                      {phoneInfo && (
+                        <a
+                          href={phoneInfo.telHref}
+                          className="p-2.5 rounded-xl bg-blue-50 text-[#1b74e4] border border-blue-200/90 hover:bg-[#1b74e4] hover:text-white transition-all"
+                          title={`Call ${student.guardian_name || "Parent"}`}
+                        >
+                          <Phone className="w-4 h-4" />
+                        </a>
+                      )}
+
+                      {whatsappUrl && (
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-2.5 rounded-xl bg-[#25D366]/15 text-[#15803d] border border-[#25D366]/40 hover:bg-[#25D366] hover:text-white transition-all"
+                          title="Send WhatsApp fee reminder"
+                        >
+                          <WhatsAppIcon className="w-4 h-4" />
+                        </a>
                       )}
                     </div>
                   </div>
@@ -1236,17 +1088,17 @@ function FeesManagementContent() {
             )}
           </div>
 
-          {/* Desktop Student Table (preserved on md+ screens) */}
+          {/* Desktop Student Table (md+ screens) */}
           <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200/90">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-4">Student Athlete</th>
-                  <th className="py-3 px-4">Sport & Programme</th>
-                  <th className="py-3 px-4 text-right">Monthly Charge</th>
-                  <th className="py-3 px-4 text-right">Payments Received</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">Sport</th>
+                  <th className="py-3 px-4 text-right">Monthly Fee</th>
+                  <th className="py-3 px-4 text-right">Received</th>
+                  <th className="py-3 px-4 text-center">Status / Due</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
@@ -1260,20 +1112,25 @@ function FeesManagementContent() {
                 ) : filteredStudents.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400">
-                      No student fee records found matching filters.
+                      No student fee records found matching your filters.
                     </td>
                   </tr>
                 ) : (
                   filteredStudents.map((student) => {
                     const phoneInfo = parseGuardianPhone(student.guardian_phone);
                     const whatsappUrl = phoneInfo
-                      ? buildWhatsAppUrl(student, monthLabel, phoneInfo.waDigits)
+                      ? buildWhatsAppUrl(
+                          student,
+                          monthLabel,
+                          phoneInfo.waDigits,
+                          activeSchoolName
+                        )
                       : null;
 
                     return (
                       <tr key={student.id} className="hover:bg-slate-50/70 transition-colors">
                         {/* 1. Student Athlete */}
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-4">
                           <div className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
                               {student.name.charAt(0)}
@@ -1287,44 +1144,27 @@ function FeesManagementContent() {
                                   {student.name}
                                 </Link>
 
-                                {/* Quick Call & WhatsApp Buttons right after name */}
-                                <div className="inline-flex items-center gap-1.5">
-                                  {phoneInfo ? (
+                                <div className="inline-flex items-center gap-1">
+                                  {phoneInfo && (
                                     <a
                                       href={phoneInfo.telHref}
-                                      className="w-7 h-7 rounded-lg bg-blue-50 text-[#1b74e4] border border-blue-200/80 hover:bg-[#1b74e4] hover:text-white hover:border-[#1b74e4] hover:scale-105 transition-all shadow-2xs inline-flex items-center justify-center shrink-0"
+                                      className="w-6 h-6 rounded-lg bg-blue-50 text-[#1b74e4] border border-blue-200/80 hover:bg-[#1b74e4] hover:text-white transition-all inline-flex items-center justify-center shrink-0"
                                       title={`Call ${student.guardian_name || student.name} (${phoneInfo.displayPhone})`}
-                                      aria-label={`Call ${student.guardian_name || student.name}`}
                                     >
-                                      <Phone className="w-3.5 h-3.5" />
+                                      <Phone className="w-3 h-3" />
                                     </a>
-                                  ) : (
-                                    <span
-                                      className="w-7 h-7 rounded-lg bg-slate-100 text-slate-300 border border-slate-200/70 inline-flex items-center justify-center shrink-0 cursor-not-allowed"
-                                      title="No guardian phone number on file"
-                                    >
-                                      <Phone className="w-3.5 h-3.5" />
-                                    </span>
                                   )}
 
-                                  {whatsappUrl ? (
+                                  {whatsappUrl && (
                                     <a
                                       href={whatsappUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="w-7 h-7 rounded-lg bg-[#25D366]/10 text-[#16a34a] border border-[#25D366]/30 hover:bg-[#25D366] hover:text-white hover:border-[#25D366] hover:scale-105 transition-all shadow-2xs inline-flex items-center justify-center shrink-0"
-                                      title={`WhatsApp ${student.guardian_name || student.name} (${phoneInfo.displayPhone})`}
-                                      aria-label={`WhatsApp ${student.guardian_name || student.name}`}
+                                      className="w-6 h-6 rounded-lg bg-[#25D366]/10 text-[#16a34a] border border-[#25D366]/30 hover:bg-[#25D366] hover:text-white transition-all inline-flex items-center justify-center shrink-0"
+                                      title={`WhatsApp reminder to ${student.guardian_name || student.name}`}
                                     >
-                                      <WhatsAppIcon className="w-3.5 h-3.5" />
+                                      <WhatsAppIcon className="w-3 h-3" />
                                     </a>
-                                  ) : (
-                                    <span
-                                      className="w-7 h-7 rounded-lg bg-slate-100 text-slate-300 border border-slate-200/70 inline-flex items-center justify-center shrink-0 cursor-not-allowed"
-                                      title="No guardian phone number on file"
-                                    >
-                                      <WhatsAppIcon className="w-3.5 h-3.5" />
-                                    </span>
                                   )}
                                 </div>
                               </div>
@@ -1336,16 +1176,18 @@ function FeesManagementContent() {
                           </div>
                         </td>
 
-                        {/* 2. Sport & Programme */}
-                        <td className="py-3.5 px-4">
-                          <span className="font-bold text-slate-800 block">{student.sport_label}</span>
+                        {/* 2. Sport */}
+                        <td className="py-3 px-4">
+                          <span className="font-bold text-slate-800 block">
+                            {student.sport_label}
+                          </span>
                           <span className="text-[10px] text-slate-400 font-medium uppercase">
                             Standard Batch
                           </span>
                         </td>
 
                         {/* 3. Monthly Charge */}
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3 px-4 text-right">
                           {student.is_charged ? (
                             <div className="inline-flex items-center gap-1.5 justify-end">
                               <span className="font-mono text-sm font-black text-slate-900">
@@ -1363,7 +1205,7 @@ function FeesManagementContent() {
                                 type="button"
                                 onClick={() => handleOpenEditCharge(student)}
                                 className="p-1 text-slate-400 hover:text-[#1b74e4] rounded hover:bg-slate-100 transition-colors cursor-pointer"
-                                title="Edit this individual student charge"
+                                title="Edit this student's monthly fee"
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
@@ -1374,7 +1216,7 @@ function FeesManagementContent() {
                         </td>
 
                         {/* 4. Payments Received */}
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5 justify-end">
                             <span className="font-mono text-sm font-bold text-emerald-700">
                               ₹{student.total_paid.toLocaleString("en-IN")}
@@ -1383,8 +1225,8 @@ function FeesManagementContent() {
                               <button
                                 type="button"
                                 onClick={() => handleOpenHistory(student)}
-                                className="text-[10px] text-[#1b74e4] hover:underline font-semibold"
-                                title="View payment receipts"
+                                className="text-[10px] text-[#1b74e4] hover:underline font-semibold cursor-pointer"
+                                title="View & print receipts"
                               >
                                 ({student.payments.length})
                               </button>
@@ -1393,7 +1235,7 @@ function FeesManagementContent() {
                         </td>
 
                         {/* 5. Status Badge */}
-                        <td className="py-3.5 px-4 text-center">
+                        <td className="py-3 px-4 text-center">
                           {student.payment_status === "paid" && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                               <Check className="w-3 h-3 stroke-[3]" />
@@ -1423,9 +1265,9 @@ function FeesManagementContent() {
                         </td>
 
                         {/* 6. Actions */}
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3 px-4 text-right">
                           <div className="flex items-center justify-end gap-2">
-                            {student.is_charged && (
+                            {student.is_charged ? (
                               <button
                                 type="button"
                                 onClick={() => handleOpenRecordPayment(student)}
@@ -1434,13 +1276,11 @@ function FeesManagementContent() {
                                 <CreditCard className="w-3.5 h-3.5" />
                                 <span>Record Payment</span>
                               </button>
-                            )}
-
-                            {!student.is_charged && (
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() => setIsGenerateModalOpen(true)}
-                                className="text-xs text-[#1b74e4] hover:underline font-bold"
+                                className="text-xs text-[#1b74e4] hover:underline font-bold cursor-pointer"
                               >
                                 Generate First
                               </button>
@@ -1458,15 +1298,246 @@ function FeesManagementContent() {
       </div>
 
       {/* ========================================================================= */}
-      {/* MODAL 1: EDIT STANDARD FEE (Section A)                                    */}
+      {/* DEDICATED MODAL: FEE SETTINGS & MONTHLY PROJECTIONS                       */}
+      {/* ========================================================================= */}
+      {isSettingsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setIsSettingsModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5 animate-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-slate-900 text-[#38bdf8] flex items-center justify-center shrink-0">
+                  <Sliders className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-black text-slate-950 tracking-tight">
+                    Fee Settings &amp; Monthly Projections
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Configure standard monthly sport fees and review {monthLabel} billing projections
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsSettingsModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Segmented Tab Switcher inside Modal */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => setSettingsTab("rates")}
+                className={cn(
+                  "py-2.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                  settingsTab === "rates"
+                    ? "bg-white text-slate-950 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                1. Standard Fee Rates by Sport
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsTab("projections")}
+                className={cn(
+                  "py-2.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                  settingsTab === "projections"
+                    ? "bg-white text-slate-950 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                2. {monthLabel} Projections &amp; Billing
+              </button>
+            </div>
+
+            {/* TAB 1: STANDARD FEE RATES BY SPORT */}
+            {settingsTab === "rates" ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs text-slate-500 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80">
+                  <span>Changes apply to future monthly fee generations.</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    100% Scholarship athletes excluded
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
+                  {[
+                    { sport: "football", label: "Football", icon: "⚽", defaultRate: 2500 },
+                    { sport: "khokho", label: "Kho Kho", icon: "🏃", defaultRate: 2000 },
+                    { sport: "swimming", label: "Swimming", icon: "🏊", defaultRate: 3000 },
+                  ].map((s) => {
+                    const currentConfig = standardFees[s.sport];
+                    const feeAmount = currentConfig?.monthly_fee ?? s.defaultRate;
+
+                    return (
+                      <div
+                        key={s.sport}
+                        className="p-4 rounded-2xl border border-slate-200/90 bg-white hover:border-slate-300 transition-all flex items-center justify-between"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="text-2xl p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                            {s.icon}
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">{s.label}</h3>
+                            <p className="text-xs text-slate-500">Standard Monthly Programme</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            <span className="font-mono text-lg font-black text-slate-900 block">
+                              ₹{feeAmount.toLocaleString("en-IN")}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-semibold uppercase">
+                              per month
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditStandardFee(s.sport, feeAmount)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 text-[#1b74e4] hover:bg-[#1b74e4] hover:text-white font-bold text-xs transition-colors cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit Rate</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              /* TAB 2: MONTHLY PROJECTIONS & CHARGE GENERATION */
+              <div className="space-y-4">
+                {projection.missing_fee_configs && projection.missing_fee_configs.length > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2.5">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                    <span>
+                      Missing standard fee configuration for:{" "}
+                      <strong>{projection.missing_fee_configs.join(", ")}</strong>.
+                    </span>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto rounded-2xl border border-slate-200/90">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+                      <tr>
+                        <th className="py-3 px-4">Sport Discipline</th>
+                        <th className="py-3 px-4 text-center">Active Students</th>
+                        <th className="py-3 px-4 text-right">Monthly Rate</th>
+                        <th className="py-3 px-4 text-right">Projected Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                      {projection.by_sport.map((row) => (
+                        <tr key={row.sport}>
+                          <td className="py-3 px-4 flex items-center gap-2">
+                            <span>
+                              {row.sport === "football"
+                                ? "⚽"
+                                : row.sport === "khokho"
+                                ? "🏃"
+                                : "🏊"}
+                            </span>
+                            <span className="font-bold text-slate-900">{row.sport_label}</span>
+                          </td>
+                          <td className="py-3 px-4 text-center font-bold">
+                            {row.active_students}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono">
+                            {row.has_fee_config
+                              ? `₹${row.standard_fee?.toLocaleString("en-IN")}`
+                              : "Not set"}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                            ₹{row.projected_revenue.toLocaleString("en-IN")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-slate-50 font-bold text-slate-900 border-t border-slate-200">
+                      <tr>
+                        <td className="py-3 px-4 uppercase text-[11px]">Total Projection</td>
+                        <td className="py-3 px-4 text-center">
+                          {projection.total_eligible_students}
+                        </td>
+                        <td className="py-3 px-4 text-right">—</td>
+                        <td className="py-3 px-4 text-right font-mono text-sm font-black text-[#1b74e4]">
+                          ₹{projection.total_projected_revenue.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                  <div className="text-xs text-slate-500">
+                    {summary.billed_count > 0 ? (
+                      <span className="text-emerald-700 font-bold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        Charges already generated for {summary.billed_count} students in{" "}
+                        {monthLabel}.
+                      </span>
+                    ) : (
+                      <span>No monthly charges generated yet for {monthLabel}.</span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsGenerateModalOpen(true)}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#1b74e4] hover:bg-[#155fc0] text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Generate {monthLabel} Fees</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setIsSettingsModalOpen(false)}
+                className="px-5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 1: EDIT STANDARD FEE                                                */}
       {/* ========================================================================= */}
       {editingStandardFee && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md p-6 space-y-4 animate-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <span className="text-xl">
-                  {editingStandardFee.sport === "football" ? "⚽" : editingStandardFee.sport === "khokho" ? "🏃" : "🏊"}
+                  {editingStandardFee.sport === "football"
+                    ? "⚽"
+                    : editingStandardFee.sport === "khokho"
+                    ? "🏃"
+                    : "🏊"}
                 </span>
                 <h3 className="text-base font-bold text-slate-900">
                   Edit {editingStandardFee.label} Standard Fee
@@ -1481,7 +1552,8 @@ function FeesManagementContent() {
             </div>
 
             <p className="text-xs text-slate-500">
-              This amount will be used as the standard rate when generating future monthly fee demands for {editingStandardFee.label} Standard Batch athletes. Previously generated charges will not be altered.
+              This amount will be used as the standard rate when generating future monthly fee
+              demands for {editingStandardFee.label} Standard Batch athletes.
             </p>
 
             <form onSubmit={handleSaveStandardFee} className="space-y-4">
@@ -1518,7 +1590,11 @@ function FeesManagementContent() {
                   disabled={isSubmittingStandardFee}
                   className="px-5 py-2.5 rounded-xl bg-[#1b74e4] hover:bg-[#155fc0] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
                 >
-                  {isSubmittingStandardFee ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                  {isSubmittingStandardFee ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
                   <span>Save Standard Fee</span>
                 </button>
               </div>
@@ -1528,10 +1604,10 @@ function FeesManagementContent() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 2: GENERATE MONTHLY CHARGES CONFIRMATION (Section B)                */}
+      {/* MODAL 2: GENERATE MONTHLY CHARGES CONFIRMATION                            */}
       {/* ========================================================================= */}
       {isGenerateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg p-6 space-y-5 animate-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1556,7 +1632,9 @@ function FeesManagementContent() {
             <div className="space-y-3 text-xs text-slate-600 bg-slate-50 p-4 rounded-2xl border border-slate-200">
               <div className="flex justify-between font-medium">
                 <span>Eligible Standard Athletes:</span>
-                <span className="font-bold text-slate-900">{projection.total_eligible_students} athletes</span>
+                <span className="font-bold text-slate-900">
+                  {projection.total_eligible_students} athletes
+                </span>
               </div>
               <div className="flex justify-between font-medium">
                 <span>100% Scholarship Athletes:</span>
@@ -1564,12 +1642,14 @@ function FeesManagementContent() {
               </div>
               <div className="flex justify-between font-medium">
                 <span>Total Projected Billing:</span>
-                <span className="font-mono font-bold text-[#1b74e4]">₹{projection.total_projected_revenue.toLocaleString("en-IN")}</span>
+                <span className="font-mono font-bold text-[#1b74e4]">
+                  ₹{projection.total_projected_revenue.toLocaleString("en-IN")}
+                </span>
               </div>
               <div className="border-t border-slate-200 pt-2 text-[11px] text-slate-500">
-                • Charges are created individually in the database.<br />
-                • Duplicate charges for students already billed this month will be skipped safely.<br />
-                • You will be able to edit individual student amounts immediately after generation.
+                • Charges are created individually in the database.
+                <br />• Duplicate charges for students already billed this month will be skipped
+                safely.
               </div>
             </div>
 
@@ -1605,7 +1685,7 @@ function FeesManagementContent() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 3: EDIT INDIVIDUAL MONTHLY CHARGE (Section B/C)                      */}
+      {/* MODAL 3: EDIT INDIVIDUAL MONTHLY CHARGE                                   */}
       {/* ========================================================================= */}
       {editingChargeStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
@@ -1617,7 +1697,9 @@ function FeesManagementContent() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">Edit Individual Monthly Fee</h3>
-                  <p className="text-xs text-slate-500">{editingChargeStudent.name} · {monthLabel}</p>
+                  <p className="text-xs text-slate-500">
+                    {editingChargeStudent.name} · {monthLabel}
+                  </p>
                 </div>
               </div>
               <button
@@ -1631,11 +1713,15 @@ function FeesManagementContent() {
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs space-y-1">
               <div className="flex justify-between">
                 <span className="text-slate-500">Standard Sport Fee:</span>
-                <span className="font-mono font-bold text-slate-700">₹{editingChargeStudent.standard_rate?.toLocaleString("en-IN")}</span>
+                <span className="font-mono font-bold text-slate-700">
+                  ₹{editingChargeStudent.standard_rate?.toLocaleString("en-IN")}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Payments Recorded so far:</span>
-                <span className="font-mono font-bold text-emerald-700">₹{editingChargeStudent.total_paid?.toLocaleString("en-IN")}</span>
+                <span className="font-mono font-bold text-emerald-700">
+                  ₹{editingChargeStudent.total_paid?.toLocaleString("en-IN")}
+                </span>
               </div>
             </div>
 
@@ -1662,7 +1748,8 @@ function FeesManagementContent() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1.5 tracking-wider">
-                  Reason for Adjustment <span className="text-slate-400 font-normal lowercase">(optional)</span>
+                  Reason for Adjustment{" "}
+                  <span className="text-slate-400 font-normal lowercase">(optional)</span>
                 </label>
                 <input
                   type="text"
@@ -1671,10 +1758,6 @@ function FeesManagementContent() {
                   onChange={(e) => setCustomChargeReason(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#258cf4]/20 focus:border-[#258cf4]"
                 />
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-blue-900 leading-relaxed">
-                This adjustment applies only to {editingChargeStudent.name} for {monthLabel}. Other students and standard sport rates will not be modified.
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -1690,7 +1773,11 @@ function FeesManagementContent() {
                   disabled={isSubmittingCustomCharge}
                   className="px-5 py-2.5 rounded-xl bg-[#1b74e4] hover:bg-[#155fc0] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
                 >
-                  {isSubmittingCustomCharge ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                  {isSubmittingCustomCharge ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
                   <span>Save Adjusted Fee</span>
                 </button>
               </div>
@@ -1700,7 +1787,7 @@ function FeesManagementContent() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 4: RECORD PAYMENT DIALOG (Standardized Component)                   */}
+      {/* MODAL 4: RECORD PAYMENT DIALOG                                            */}
       {/* ========================================================================= */}
       <RecordPaymentDialog
         isOpen={isPaymentDialogOpen}
@@ -1723,7 +1810,9 @@ function FeesManagementContent() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">Payment History</h3>
-                  <p className="text-xs text-slate-500">{historyTargetStudent.name} · {monthLabel}</p>
+                  <p className="text-xs text-slate-500">
+                    {historyTargetStudent.name} · {monthLabel}
+                  </p>
                 </div>
               </div>
               <button
@@ -1743,13 +1832,16 @@ function FeesManagementContent() {
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-slate-900">{p.receipt_number || "Receipt On File"}</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {p.receipt_number || "Receipt On File"}
+                        </span>
                         <span className="px-2 py-0.5 rounded uppercase font-bold text-[10px] bg-white border border-slate-200 text-slate-700">
                           {p.payment_method}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Date: {p.received_on} {p.reference_number ? `· Ref: ${p.reference_number}` : ""}
+                        Date: {p.received_on}{" "}
+                        {p.reference_number ? `· Ref: ${p.reference_number}` : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -1811,7 +1903,9 @@ function FeesManagementContent() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">Official Fee Receipt</h3>
-                  <p className="text-xs text-slate-500 font-medium">Standard A4 printable receipt</p>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Standard A4 printable receipt
+                  </p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -1839,22 +1933,25 @@ function FeesManagementContent() {
                   student={{
                     studentName: viewingReceipt.student?.name,
                     className: viewingReceipt.student?.grade_class,
-                    sport: viewingReceipt.student?.primary_sport || viewingReceipt.student?.sport_label,
-                    programme: viewingReceipt.student?.program || "Special Training Programme",
+                    sport:
+                      viewingReceipt.student?.primary_sport || viewingReceipt.student?.sport_label,
+                    programme:
+                      viewingReceipt.student?.program || "Special Training Programme",
                   }}
-                  receiptNumber={viewingReceipt.payment?.receipt_number || "LIPS-RCP-ON-FILE"}
+                  receiptNumber={viewingReceipt.payment?.receipt_number || "RCP-ON-FILE"}
                   admissionFee={0}
                   payment={{
                     paymentStatus: "Paid",
-                    paymentDate: viewingReceipt.payment?.received_on || viewingReceipt.payment?.payment_date,
-                    monthlyFee: viewingReceipt.student?.charge_amount || viewingReceipt.payment?.amount,
+                    paymentDate:
+                      viewingReceipt.payment?.received_on || viewingReceipt.payment?.payment_date,
+                    monthlyFee:
+                      viewingReceipt.student?.charge_amount || viewingReceipt.payment?.amount,
                     amountPaid: viewingReceipt.payment?.amount,
                     balanceDue: 0,
-                    sport: viewingReceipt.student?.primary_sport || viewingReceipt.student?.sport_label,
+                    sport:
+                      viewingReceipt.student?.primary_sport || viewingReceipt.student?.sport_label,
                     programme: "Special Training Programme",
                   }}
-                  logoUrl="/lips-logo.png"
-                  signatureUrl="/signature.png"
                 />
               </div>
             </div>
@@ -1882,7 +1979,9 @@ export default function FeesManagementPage() {
         <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 animate-spin text-[#1b74e4]" />
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Loading Fee Ledger...</p>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+              Loading Fee Ledger...
+            </p>
           </div>
         </div>
       }

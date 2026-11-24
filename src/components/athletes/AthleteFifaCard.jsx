@@ -1,228 +1,240 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 /**
- * Maps athlete theme or sport to color styling
+ * Dynamically computes the 6 FIFA/PES card stats (0-99) and Overall Rating
+ * at render time from raw 1-10 parameters if present on the athlete object.
  */
-function getCardThemeStyles(athlete) {
-  const t = (athlete.theme || "").toLowerCase();
-  const sport = (athlete.sport || athlete.primary_sport || "").toLowerCase();
+export function calculateCardStatsFromRaw(raw = {}) {
+  if (!raw || typeof raw !== "object") return null;
+  const toNum = (v) =>
+    v !== null && v !== undefined && v !== "" && !isNaN(Number(v)) ? Number(v) : null;
 
-  if (t === "yellow" || t === "amber") {
-    return {
-      gradient: "from-[#f59e0b] via-[#d97706]/90 to-[#04121d]",
-      border: "border-[#f59e0b]/70 group-hover:border-[#fbbf24]",
-      glow: "from-[#f59e0b]/30",
-      accentText: "text-[#fbbf24]",
-      statLabel: "text-amber-200/80",
-    };
-  }
+  const speed = toNum(raw.speed);
+  const acceleration = toNum(raw.acceleration);
+  const shoot = toNum(raw.shoot);
+  const passing = toNum(raw.passing);
+  const dribbling = toNum(raw.dribbling);
+  const ballControl = toNum(raw.ball_control);
+  const tackle = toNum(raw.tackle);
+  const stamina = toNum(raw.stamina);
+  const strength = toNum(raw.strength);
 
-  if (t === "lime" || t === "olive") {
-    return {
-      gradient: "from-[#84cc16] via-[#65a30d]/90 to-[#04121d]",
-      border: "border-[#84cc16]/70 group-hover:border-[#a3e635]",
-      glow: "from-[#84cc16]/30",
-      accentText: "text-[#a3e635]",
-      statLabel: "text-lime-200/80",
-    };
-  }
+  const hasAnyRaw = [
+    speed,
+    acceleration,
+    shoot,
+    passing,
+    dribbling,
+    ballControl,
+    tackle,
+    stamina,
+    strength,
+  ].some((v) => v !== null);
+  if (!hasAnyRaw) return null;
 
-  if (t === "cyan" || t === "sky" || sport.includes("swim")) {
-    return {
-      gradient: "from-[#0ea5e9] via-[#0284c7]/90 to-[#04121d]",
-      border: "border-[#0ea5e9]/70 group-hover:border-[#38bdf8]",
-      glow: "from-[#0ea5e9]/30",
-      accentText: "text-[#38bdf8]",
-      statLabel: "text-cyan-200/80",
-    };
-  }
+  const avgPair = (a, b) => {
+    if (a !== null && b !== null) return Math.round(((a + b) / 2) * 10);
+    if (a !== null) return Math.round(a * 10);
+    if (b !== null) return Math.round(b * 10);
+    return null;
+  };
 
-  if (t === "orange" || t === "tangerine" || sport.includes("kho")) {
-    return {
-      gradient: "from-[#f97316] via-[#ea580c]/90 to-[#04121d]",
-      border: "border-[#f97316]/70 group-hover:border-[#fb923c]",
-      glow: "from-[#f97316]/30",
-      accentText: "text-[#fb923c]",
-      statLabel: "text-orange-200/80",
-    };
-  }
+  const pac = avgPair(speed, acceleration);
+  const sho = shoot !== null ? Math.round(shoot * 10) : null;
+  const pas = passing !== null ? Math.round(passing * 10) : null;
+  const dri = avgPair(dribbling, ballControl);
+  const def = tackle !== null ? Math.round(tackle * 10) : null;
+  const phy = avgPair(stamina, strength);
 
-  if (t === "blue" || t === "royal" || sport.includes("badminton")) {
-    return {
-      gradient: "from-[#2563eb] via-[#1d4ed8]/90 to-[#04121d]",
-      border: "border-[#2563eb]/70 group-hover:border-[#60a5fa]",
-      glow: "from-[#2563eb]/30",
-      accentText: "text-[#60a5fa]",
-      statLabel: "text-blue-200/80",
-    };
-  }
+  const validPillars = [pac, sho, pas, dri, def, phy].filter((v) => v !== null);
 
-  if (t === "teal" || t === "mint") {
-    return {
-      gradient: "from-[#05b292] via-[#0d9488]/90 to-[#04121d]",
-      border: "border-[#05b292]/70 group-hover:border-[#2dd4bf]",
-      glow: "from-[#05b292]/30",
-      accentText: "text-[#2dd4bf]",
-      statLabel: "text-teal-200/80",
-    };
-  }
+  const overall =
+    validPillars.length > 0
+      ? Math.round(validPillars.reduce((sum, v) => sum + v, 0) / validPillars.length)
+      : null;
 
-  // Fallback defaults to Yellow / Amber
   return {
-    gradient: "from-[#f59e0b] via-[#d97706]/90 to-[#04121d]",
-    border: "border-[#f59e0b]/70 group-hover:border-[#fbbf24]",
-    glow: "from-[#f59e0b]/30",
-    accentText: "text-[#fbbf24]",
-    statLabel: "text-amber-200/80",
+    rating: overall !== null ? overall : "—",
+    stats: {
+      pac: pac !== null ? pac : "—",
+      sho: sho !== null ? sho : "—",
+      pas: pas !== null ? pas : "—",
+      dri: dri !== null ? dri : "—",
+      def: def !== null ? def : "—",
+      phy: phy !== null ? phy : "—",
+    },
   };
 }
 
 /**
- * Returns sport-specific stats for the 5-column footer
+ * Returns 6 sport-specific stats arranged into Left (3) and Right (3) columns
+ * matching the classic FUT 2x3 stat matrix:
+ * Left:  PAC, SHO, PAS
+ * Right: DRI, DEF, PHY
+ * Uses only real backend values (shows "—" when a stat has not been recorded yet).
  */
-function getSportStats(athlete) {
+function getSixSportStats(athlete, computedStats) {
   const sport = (athlete.sport || athlete.primary_sport || "football").toLowerCase();
   const pos = (athlete.position || "").toUpperCase();
+  const s = computedStats || athlete.stats || {};
 
   // 1. Football Goalkeeper
   if (sport.includes("foot") && (pos === "GK" || pos.includes("GOAL"))) {
-    return [
-      { label: "DIV", value: athlete.stats?.div || 80 },
-      { label: "HAN", value: athlete.stats?.han || 77 },
-      { label: "KIC", value: athlete.stats?.kic || 74 },
-      { label: "REF", value: athlete.stats?.ref || 81 },
-      { label: "POS", value: athlete.stats?.pos || 76 },
-    ];
+    return {
+      left: [
+        { label: "DIV", value: s.div ?? "—" },
+        { label: "HAN", value: s.han ?? "—" },
+        { label: "KIC", value: s.kic ?? "—" },
+      ],
+      right: [
+        { label: "REF", value: s.ref ?? "—" },
+        { label: "SPD", value: s.spd ?? s.pac ?? "—" },
+        { label: "POS", value: s.pos ?? "—" },
+      ],
+    };
   }
 
-  // 2. Football Outfield
-  if (sport.includes("foot") || sport.includes("soccer")) {
-    return [
-      { label: "PAC", value: athlete.stats?.pac || 85 },
-      { label: "DRI", value: athlete.stats?.dri || 83 },
-      { label: "SHO", value: athlete.stats?.sho || 80 },
-      { label: "PAS", value: athlete.stats?.pas || 78 },
-      { label: "PHY", value: athlete.stats?.phy || 76 },
-    ];
-  }
-
-  // 3. Swimming
-  if (sport.includes("swim")) {
-    return [
-      { label: "FRE", value: athlete.stats?.fre || 78 },
-      { label: "BAC", value: athlete.stats?.bac || 76 },
-      { label: "BRE", value: athlete.stats?.bre || 74 },
-      { label: "BUT", value: athlete.stats?.but || 72 },
-      { label: "END", value: athlete.stats?.end || 80 },
-    ];
-  }
-
-  // 4. Kho Kho
-  if (sport.includes("kho")) {
-    return [
-      { label: "SPD", value: athlete.stats?.spd || 77 },
-      { label: "AGI", value: athlete.stats?.agi || 75 },
-      { label: "TAG", value: athlete.stats?.tag || 72 },
-      { label: "EVA", value: athlete.stats?.eva || 76 },
-      { label: "STA", value: athlete.stats?.sta || 74 },
-    ];
-  }
-
-  // 5. Badminton
-  if (sport.includes("badminton") || sport.includes("racket")) {
-    return [
-      { label: "SM", value: athlete.stats?.sm || 78 },
-      { label: "CL", value: athlete.stats?.cl || 76 },
-      { label: "DR", value: athlete.stats?.dr || 79 },
-      { label: "FT", value: athlete.stats?.ft || 74 },
-      { label: "ST", value: athlete.stats?.st || 75 },
-    ];
-  }
-
-  return [
-    { label: "PAC", value: 80 },
-    { label: "DRI", value: 78 },
-    { label: "SHO", value: 75 },
-    { label: "PAS", value: 77 },
-    { label: "PHY", value: 79 },
-  ];
+  // 2. Football Outfield (Left = PAC, SHO, PAS | Right = DRI, DEF, PHY)
+  return {
+    left: [
+      { label: "PAC", value: s.pac ?? "—" },
+      { label: "SHO", value: s.sho ?? "—" },
+      { label: "PAS", value: s.pas ?? "—" },
+    ],
+    right: [
+      { label: "DRI", value: s.dri ?? "—" },
+      { label: "DEF", value: s.def ?? "—" },
+      { label: "PHY", value: s.phy ?? "—" },
+    ],
+  };
 }
 
 /**
- * Returns sport icon or position text
+ * Returns normalized 2-3 letter position badge (e.g. MID, FW, DEF, GK)
  */
-function getSportBadge(athlete) {
+function getPositionLabel(athlete) {
   const sport = (athlete.sport || athlete.primary_sport || "football").toLowerCase();
-  const pos = athlete.position || "";
+  const rawPos = (athlete.position || "").trim().toUpperCase();
 
-  if (sport.includes("foot") || sport.includes("soccer")) {
-    return {
-      subBadge: pos || "FW",
-      iconSvg: (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-          <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
-          <polygon points="12,7 15,10 13.5,15 10.5,15 9,10" />
-        </svg>
-      ),
-    };
+  if (rawPos) {
+    if (rawPos === "MF" || rawPos.includes("MID")) return "MID";
+    if (rawPos === "DF" || rawPos.includes("DEF")) return "DEF";
+    if (rawPos.includes("GOAL") || rawPos === "GK") return "GK";
+    if (rawPos.includes("FOR") || rawPos === "FW" || rawPos === "ST") return "FW";
+    return rawPos.slice(0, 3);
   }
 
+  if (sport.includes("foot") || sport.includes("soccer")) return "FW";
+  return "";
+}
+
+/**
+ * Clean sport icon rendered on the card badge under rating/position.
+ * Matches reference mockup: ⚽ Football, 🏊 Swimming, 🏃 Kho Kho, 🏸 Badminton.
+ * No brand logo/crest.
+ */
+function getSportIcon(athlete) {
+  const sport = (athlete.sport || athlete.primary_sport || "football").toLowerCase();
+
   if (sport.includes("swim")) {
-    return {
-      subBadge: null,
-      iconSvg: (
-        <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current" strokeWidth="2">
-          <path d="M2 18c2 1 4 1 6 0s4-1 6 0 4 1 6 0" />
-          <path d="M2 21c2 1 4 1 6 0s4-1 6 0 4 1 6 0" />
-          <circle cx="16" cy="6" r="2" />
-          <path d="M6 13l4-2 3 3 5-3" />
-        </svg>
-      ),
-    };
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className="w-4 h-4 sm:w-5 sm:h-5 fill-none stroke-[#171206]"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-label="Swimming"
+      >
+        <path d="M2 10c2.5-1.5 5.5-1.5 8 0s5.5 1.5 8 0 3.5-1 4-1.2" />
+        <path d="M2 15c2.5-1.5 5.5-1.5 8 0s5.5 1.5 8 0 3.5-1 4-1.2" />
+        <path d="M2 20c2.5-1.5 5.5-1.5 8 0s5.5 1.5 8 0 3.5-1 4-1.2" />
+        <circle cx="12" cy="4.5" r="2.2" fill="#171206" stroke="none" />
+      </svg>
+    );
   }
 
   if (sport.includes("kho")) {
-    return {
-      subBadge: null,
-      iconSvg: (
-        <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current" strokeWidth="2">
-          <circle cx="14" cy="4" r="2" />
-          <path d="m14 8-4 4 3 3-2 6" />
-          <path d="M9 13l-4-1" />
-          <path d="M15 10l3 3-1 4" />
-        </svg>
-      ),
-    };
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className="w-4 h-4 sm:w-5 sm:h-5 fill-none stroke-[#171206]"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-label="Kho Kho"
+      >
+        <circle cx="16" cy="4" r="2.2" fill="#171206" stroke="none" />
+        <path d="M7 21l3-6 4 2 2-5-4-3-3 2-3-2" />
+        <path d="M10 15l-3 6" />
+        <path d="M14 17l4 4" />
+      </svg>
+    );
   }
 
-  if (sport.includes("badminton")) {
-    return {
-      subBadge: null,
-      iconSvg: (
-        <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current" strokeWidth="2">
-          <circle cx="12" cy="19" r="2" />
-          <path d="M7 6l10 0l-2 9l-6 0z" />
-          <path d="M10 6v9" />
-          <path d="M14 6v9" />
-        </svg>
-      ),
-    };
+  if (sport.includes("badminton") || sport.includes("racket")) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className="w-4 h-4 sm:w-5 sm:h-5 fill-none stroke-[#171206]"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-label="Badminton"
+      >
+        <circle cx="12" cy="18" r="3" fill="#171206" stroke="none" />
+        <path d="M9.5 16L6 5h12l-3.5 11z" />
+        <line x1="12" y1="5" x2="12" y2="15" />
+        <line x1="8" y1="9" x2="16" y2="9" />
+      </svg>
+    );
   }
 
-  return { subBadge: "ATH", iconSvg: null };
+  // Football / Soccer: Classic soccer ball icon matching the mockup
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]"
+      aria-label="Football"
+    >
+      <circle cx="12" cy="12" r="9.5" fill="#fefefe" stroke="#171206" strokeWidth="1.8" />
+      <polygon points="12,7 15.5,9.5 14.1,13.8 9.9,13.8 8.5,9.2" fill="#171206" />
+      <line x1="12" y1="7" x2="12" y2="2.5" stroke="#171206" strokeWidth="1.6" />
+      <line x1="15.5" y1="9.5" x2="20" y2="7.5" stroke="#171206" strokeWidth="1.6" />
+      <line x1="14.1" y1="13.8" x2="18.5" y2="17.5" stroke="#171206" strokeWidth="1.6" />
+      <line x1="9.9" y1="13.8" x2="5.5" y2="17.5" stroke="#171206" strokeWidth="1.6" />
+      <line x1="8.5" y1="9.2" x2="4" y2="7.5" stroke="#171206" strokeWidth="1.6" />
+    </svg>
+  );
 }
 
+/**
+ * FUT Crested Shield SVG Path (360 x 520 coordinate space)
+ * Matches the classic FIFA Ultimate Team shield with top center crown peak,
+ * curved side shoulders, vertical flanks, and pointed lower shield crest.
+ */
+const FUT_SHIELD_PATH =
+  "M 180 8 C 169 24 156 26 144 16 C 110 18 62 34 14 58 L 14 398 C 14 452 108 486 180 512 C 252 486 346 452 346 398 L 346 58 C 298 34 250 18 216 16 C 204 26 191 24 180 8 Z";
+
+const FUT_INNER_SHIELD_PATH =
+  "M 180 18 C 170 31 157 33 146 24 C 114 26 68 41 23 63 L 23 396 C 23 445 112 477 180 502 C 248 477 337 445 337 396 L 337 63 C 292 41 246 26 214 24 C 203 33 190 31 180 18 Z";
+
 export default function AthleteFifaCard({ athlete, className }) {
+  const uid = useId().replace(/:/g, "");
   if (!athlete) return null;
 
-  const rating = athlete.rating || athlete.overall_rating || 80;
-  const sportStats = getSportStats(athlete);
-  const { subBadge, iconSvg } = getSportBadge(athlete);
-  const themeStyles = getCardThemeStyles(athlete);
+  // Dynamically calculate card stats at render time when raw 1-10 parameters are provided
+  const computedFromRaw = calculateCardStatsFromRaw(athlete.raw_stats || athlete);
+  const rating = computedFromRaw?.rating ?? athlete.rating ?? athlete.overall_rating ?? "—";
+  const { left: leftStats, right: rightStats } = getSixSportStats(
+    athlete,
+    computedFromRaw?.stats
+  );
+  const positionBadge = getPositionLabel(athlete);
 
   const sportLabel =
     athlete.sport_label ||
@@ -230,8 +242,13 @@ export default function AthleteFifaCard({ athlete, className }) {
       ? athlete.primary_sport.charAt(0).toUpperCase() + athlete.primary_sport.slice(1)
       : athlete.sport || "Football");
 
-  const ageCategory = athlete.age_category || athlete.category || "U16";
+  const classOrCategoryLabel = athlete.grade_class
+    ? `Class ${athlete.grade_class}`
+    : athlete.age_category || athlete.category || "U14";
+
   const profileUrl = `/player/${athlete.id || "1"}`;
+  const clipId = `fut-shield-clip-${uid}`;
+  const portraitClipId = `fut-portrait-clip-${uid}`;
 
   return (
     <Link
@@ -241,94 +258,228 @@ export default function AthleteFifaCard({ athlete, className }) {
         className
       )}
     >
-      {/* Outer Glow Halo on Hover */}
-      <div
-        className={cn(
-          "absolute -inset-1 rounded-[30px] bg-gradient-to-b opacity-0 group-hover:opacity-100 blur-xl transition-opacity duration-500 pointer-events-none",
-          themeStyles.glow,
-          "to-transparent"
-        )}
-      />
+      {/* Ambient Golden Hover Halo */}
+      <div className="absolute -inset-2 rounded-[36px] bg-gradient-to-b from-[#fcd34d]/35 via-[#d97706]/20 to-transparent opacity-0 group-hover:opacity-100 blur-xl transition-opacity duration-500 pointer-events-none" />
 
-      {/* Card Shield Container */}
-      <div
-        className={cn(
-          "relative overflow-hidden rounded-[26px] border-[2px] bg-gradient-to-b shadow-2xl p-4 sm:p-4.5 flex flex-col justify-between aspect-[1/1.42] transition-all",
-          themeStyles.gradient,
-          themeStyles.border,
-          "shadow-black/70"
-        )}
-      >
-        {/* TOP ROW: Overall Rating & Position Badge */}
-        <div className="relative z-10 flex justify-between items-start">
-          <div className="flex flex-col items-center">
-            <span className="text-3xl sm:text-4xl font-black tracking-tighter text-white leading-none drop-shadow-md">
-              {rating}
-            </span>
-            {subBadge && (
-              <span className="text-xs sm:text-sm font-black tracking-wider text-white/95 uppercase mt-0.5">
-                {subBadge}
+      {/* Main Aspect Container matching the FUT Shield proportions (360/560) */}
+      <div className="relative w-full aspect-[360/560] drop-shadow-[0_18px_28px_rgba(0,0,0,0.65)]">
+        {/* 1. SVG Shield Background, Sunburst Facets & 3D Metallic Gold Bevel Rim */}
+        <svg
+          viewBox="0 0 360 520"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          preserveAspectRatio="none"
+        >
+          <defs>
+            <clipPath id={clipId}>
+              <path d={FUT_INNER_SHIELD_PATH} />
+            </clipPath>
+            <clipPath id={portraitClipId}>
+              <rect x="0" y="0" width="360" height="228" />
+            </clipPath>
+
+            {/* Outer Metallic Gold Bevel Gradient */}
+            <linearGradient id={`gold-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fff3b0" />
+              <stop offset="22%" stopColor="#eab308" />
+              <stop offset="48%" stopColor="#9a6b13" />
+              <stop offset="72%" stopColor="#fef08a" />
+              <stop offset="100%" stopColor="#85580a" />
+            </linearGradient>
+
+            {/* Main Brushed Gold Card Surface */}
+            <linearGradient id={`gold-surface-${uid}`} x1="15%" y1="0%" x2="85%" y2="100%">
+              <stop offset="0%" stopColor="#fae18c" />
+              <stop offset="30%" stopColor="#ecc04b" />
+              <stop offset="58%" stopColor="#d49e2a" />
+              <stop offset="82%" stopColor="#e7bd4b" />
+              <stop offset="100%" stopColor="#b07c18" />
+            </linearGradient>
+
+            {/* Diagonal Sunburst Ray Gradients */}
+            <linearGradient id={`sun-ray-1-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#b47d17" stopOpacity="0.45" />
+              <stop offset="50%" stopColor="#fff7cc" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#d49e2a" stopOpacity="0.2" />
+            </linearGradient>
+
+            <linearGradient id={`sun-ray-2-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fffbeb" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#92620e" stopOpacity="0.35" />
+            </linearGradient>
+
+            {/* Lower Stat Cradle Metallic Sheen */}
+            <linearGradient id={`lower-cradle-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#f5d472" stopOpacity="0.95" />
+              <stop offset="50%" stopColor="#dfaf3b" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#bc881e" stopOpacity="0.98" />
+            </linearGradient>
+          </defs>
+
+          {/* Outer 3D Gold Shield Body */}
+          <path d={FUT_SHIELD_PATH} fill={`url(#gold-rim-${uid})`} />
+
+          {/* Inner Clipped Card Content Surface */}
+          <g clipPath={`url(#${clipId})`}>
+            {/* Base Gold Fill */}
+            <rect x="0" y="0" width="360" height="520" fill={`url(#gold-surface-${uid})`} />
+
+            {/* Diagonal Geometric Sunburst Facets in Upper Chamber */}
+            <polygon points="90,228 360,30 360,110 165,228" fill={`url(#sun-ray-1-${uid})`} />
+            <polygon points="150,228 360,110 360,180 230,228" fill={`url(#sun-ray-2-${uid})`} />
+            <polygon points="40,228 315,15 360,30 90,228" fill="#fff6c2" fillOpacity="0.22" />
+            <polygon points="220,228 360,160 360,228" fill="#8c5d0b" fillOpacity="0.25" />
+
+            {/* Subtle Top-Left Radial Glow Behind Rating */}
+            <circle cx="75" cy="85" r="85" fill="#fffbeb" fillOpacity="0.25" />
+
+            {/* Lower Cradle Metallic Gold Panel (Below y=228) */}
+            <rect x="0" y="228" width="360" height="292" fill={`url(#lower-cradle-${uid})`} />
+
+            {/* Waist Horizontal Bevel Line (Separating Portrait & Nameplate) */}
+            <line x1="22" y1="228" x2="338" y2="228" stroke="#7c5610" strokeWidth="2" strokeOpacity="0.65" />
+            <line x1="22" y1="230" x2="338" y2="230" stroke="#fef08a" strokeWidth="1.2" strokeOpacity="0.7" />
+          </g>
+
+          {/* Inner Metallic Frame Border Hairline */}
+          <path
+            d={FUT_INNER_SHIELD_PATH}
+            fill="none"
+            stroke={`url(#gold-rim-${uid})`}
+            strokeWidth="3.5"
+          />
+
+          {/* Specular Edge Glints (Left & Bottom-Right like Reference Card) */}
+          <circle cx="18" cy="245" r="3" fill="#fffbeb" opacity="0.9" />
+          <circle cx="255" cy="482" r="3" fill="#fffbeb" opacity="0.9" />
+        </svg>
+
+        {/* 2. HTML/React Overlay Layer Inside the Shield */}
+        <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+          {/* UPPER CHAMBER (44% height): Left Rating/Sport Icon + Right Athlete Cutout */}
+          <div className="relative h-[44%] w-full overflow-hidden">
+            {/* LEFT COLUMN: Rating, Position, Divider & Sport Icon (No Brand Logo) */}
+            <div className="absolute top-[25%] left-[8%] z-20 flex flex-col items-center w-[27%]">
+              {/* Overall Rating */}
+              <span className="text-[26px] sm:text-[32px] font-semibold tracking-tighter text-[#171206] leading-[0.92]">
+                {rating}
               </span>
-            )}
-            <div className="mt-1 text-white/95 drop-shadow-sm">
-              {iconSvg}
+
+              {/* Position Label */}
+              {positionBadge && (
+                <span className="text-[10px] sm:text-[12px] font-extrabold tracking-wider text-[#171206] uppercase mt-0.5">
+                  {positionBadge}
+                </span>
+              )}
+
+              {/* Horizontal Rule under Position */}
+              <div className="w-8 sm:w-10 h-[1.5px] bg-[#6b4c12]/60 my-1" />
+
+              {/* Sport Icon */}
+              <div className="flex items-center justify-center pt-0.5 text-[#171206]">
+                {getSportIcon(athlete)}
+              </div>
+            </div>
+
+            {/* RIGHT / CENTER PORTRAIT CUTOUT */}
+            <div className="absolute inset-y-0 right-[4%] left-[24%] z-10 flex items-end justify-center">
+              {athlete.photo_url ? (
+                <img
+                  src={athlete.photo_url}
+                  alt={athlete.name}
+                  className="w-full h-[95%] object-cover object-top drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)] group-hover:scale-105 transition-transform duration-300"
+                />
+              ) : (
+                /* Authentic Jersey Cutout Avatar when photo is not yet uploaded */
+                <div className="w-full h-[95%] flex items-end justify-center">
+                  <svg
+                    viewBox="0 0 200 220"
+                    className="w-[88%] h-[88%] drop-shadow-[0_8px_12px_rgba(0,0,0,0.35)] group-hover:scale-105 transition-transform duration-300"
+                  >
+                    {/* Head & Neck */}
+                    <circle cx="100" cy="66" r="34" fill="#d99b66" />
+                    <path
+                      d="M66 58 C66 32 134 32 134 58 C130 44 114 40 100 42 C86 40 70 44 66 58 Z"
+                      fill="#1e1b18"
+                    />
+                    <rect x="86" y="94" width="28" height="24" rx="8" fill="#c68853" />
+                    {/* LIPS Black & Red Slash Football Jersey */}
+                    <path
+                      d="M32 220 C34 152 58 116 86 112 L100 124 L114 112 C142 116 166 152 168 220 Z"
+                      fill="#18181b"
+                    />
+                    {/* Red Diagonal Kit Stripes matching LIPS Jersey */}
+                    <path d="M55 175 L125 130 L132 138 L62 185 Z" fill="#dc2626" />
+                    <path d="M65 198 L138 150 L144 157 L72 206 Z" fill="#dc2626" />
+                    {/* Collar */}
+                    <path
+                      d="M83 112 Q100 130 117 112"
+                      fill="none"
+                      stroke="#27272a"
+                      strokeWidth="6"
+                    />
+                  </svg>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* LOWER CRADLE (56% height): Tight, balanced spacing between name & stats */}
+          <div className="relative z-20 h-[56%] w-full px-[7%] sm:px-[8%] pt-1.5 pb-[9%] flex flex-col items-center justify-center text-[#171206]">
+            {/* Header: Player Name */}
+            <div className="text-center w-full">
+              {/* Player Name with truncation & title to prevent overflow */}
+              <h3
+                title={athlete.name}
+                className="text-[12px] sm:text-[14px] font-black tracking-tight text-[#141005] leading-tight truncate px-1"
+              >
+                {athlete.name}
+              </h3>
+
+              {/* Thin Divider immediately below name */}
+              <div className="w-[84%] mx-auto h-[1px] bg-[#785513]/40 mt-1 mb-1.5" />
+            </div>
+
+            {/* 2-Column x 3-Row Attribute Grid (Left: PAC, SHO, PAS | Right: DRI, DEF, PHY) */}
+            <div className="relative grid grid-cols-2 items-center gap-x-2 sm:gap-x-4 w-full mt-0.5 py-0.5 px-0.5">
+              {/* Vertical Center Divider Line */}
+              <div className="absolute left-1/2 top-0.5 bottom-0.5 -translate-x-1/2 w-[1px] bg-[#6b4c12]/50" />
+
+              {/* Left Column: PAC, SHO, PAS */}
+              <div className="space-y-1 sm:space-y-1.5 pr-1.5 sm:pr-2">
+                {leftStats.map((st) => (
+                  <div
+                    key={st.label}
+                    className="flex items-center justify-center gap-1.5 sm:gap-2 leading-none"
+                  >
+                    <span className="text-xs sm:text-[14px] font-black text-[#141005] tabular-nums min-w-[18px] text-right">
+                      {st.value}
+                    </span>
+                    <span className="text-[9.5px] sm:text-[11px] font-bold text-[#241c08] uppercase tracking-wide min-w-[24px] text-left">
+                      {st.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Right Column: DRI, DEF, PHY */}
+              <div className="space-y-1 sm:space-y-1.5 pl-1.5 sm:pl-2">
+                {rightStats.map((st) => (
+                  <div
+                    key={st.label}
+                    className="flex items-center justify-center gap-1.5 sm:gap-2 leading-none"
+                  >
+                    <span className="text-xs sm:text-[14px] font-black text-[#141005] tabular-nums min-w-[18px] text-right">
+                      {st.value}
+                    </span>
+                    <span className="text-[9.5px] sm:text-[11px] font-bold text-[#241c08] uppercase tracking-wide min-w-[24px] text-left">
+                      {st.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
-
-        {/* CENTER: Athlete Cutout Portrait */}
-        <div className="relative z-10 my-auto flex items-center justify-center -mt-6">
-          <div className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center">
-            {athlete.photo_url ? (
-              <img
-                src={athlete.photo_url}
-                alt={athlete.name}
-                className="w-full h-full object-cover object-top drop-shadow-[0_12px_20px_rgba(0,0,0,0.7)] group-hover:scale-105 transition-transform duration-300"
-                style={{
-                  maskImage: "linear-gradient(to bottom, black 80%, transparent 100%)",
-                  WebkitMaskImage: "linear-gradient(to bottom, black 80%, transparent 100%)",
-                }}
-              />
-            ) : (
-              <div className="w-28 h-28 rounded-full bg-slate-900/80 border-2 border-white/20 flex items-center justify-center text-4xl shadow-inner text-white">
-                ⚽
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* LOWER CRADLE: Name, Sport Category & 5-Column Stats */}
-        <div className="relative z-10 rounded-2xl bg-[#04121d]/95 backdrop-blur-md p-3 text-center border border-white/10 shadow-lg">
-          {/* Athlete Name */}
-          <h3 className="text-sm sm:text-base font-black tracking-tight text-white leading-tight truncate px-1">
-            {athlete.name}
-          </h3>
-
-          {/* Sport & Category */}
-          <div className="text-[10px] sm:text-[11px] font-bold text-slate-300 tracking-wide uppercase mt-0.5">
-            <span>{sportLabel}</span>
-            <span className="mx-1.5 opacity-60">|</span>
-            <span>{ageCategory}</span>
-          </div>
-
-          {/* Thin Divider Line */}
-          <div className="w-full h-[1px] bg-slate-700/60 my-2" />
-
-          {/* 5-Column FIFA Stat Matrix */}
-          <div className="grid grid-cols-5 gap-0.5 text-center">
-            {sportStats.map((stat, idx) => (
-              <div key={idx} className="flex flex-col items-center">
-                <span className="text-[8px] sm:text-[9px] font-black text-slate-400 uppercase tracking-tighter">
-                  {stat.label}
-                </span>
-                <span className="text-xs sm:text-sm font-black text-white leading-tight">
-                  {stat.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
       </div>
     </Link>
   );

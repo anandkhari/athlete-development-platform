@@ -1,24 +1,22 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return createClient(url, key, {
-    auth: { persistSession: false },
-  });
-}
+import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/authContext";
 
 // POST /api/admin/players/payments/reverse
 // Body: { payment_id, reason, admin_name }
 export async function POST(request) {
   try {
-    const supabase = getAdminClient();
+    const { context, errorResponse } = await requireTenantAuth(request, {
+      allowedRoles: ADMIN_ROLES,
+    });
+    if (errorResponse) return errorResponse;
+
+    const supabase = getAdminSupabase();
+    const schoolId = context.schoolId;
     const body = await request.json();
 
     const paymentId = body.payment_id || body.id;
     const reason = (body.reason || "").trim();
-    const adminName = body.admin_name || "Admin";
+    const adminName = context.fullName || body.admin_name || "Admin";
 
     if (!paymentId) {
       return NextResponse.json(
@@ -34,11 +32,12 @@ export async function POST(request) {
       );
     }
 
-    // 1. Fetch existing payment
+    // 1. Fetch existing payment strictly within caller's institution
     const { data: existing, error: existErr } = await supabase
       .from("student_fee_payments")
       .select("id, player_id, amount, received_on, receipt_number, notes, status")
       .eq("id", paymentId)
+      .eq("school_id", schoolId)
       .maybeSingle();
 
     if (existErr || !existing) {
