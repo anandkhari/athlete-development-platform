@@ -7,17 +7,13 @@ import {
   Building2,
   KeyRound,
   ArrowRight,
-  CheckCircle2,
   Loader2,
-  ShieldCheck,
-  Users,
-  MapPin,
   Phone,
   Mail,
   Sparkles,
-  Upload,
   ImagePlus,
   Trash2,
+  AlertCircle,
 } from "lucide-react";
 
 function getSchoolInitials(name = "") {
@@ -173,60 +169,67 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#061523] text-white flex flex-col justify-between p-4 sm:p-8">
+    <div className="min-h-screen bg-[#f4f7fc] text-[#0a1120] font-sans flex flex-col justify-between p-4 sm:p-8">
       {/* Header */}
       <header className="max-w-5xl mx-auto w-full flex items-center justify-between py-2">
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#05b292] text-slate-950 font-black flex items-center justify-center text-sm shadow-lg">
-            L
-          </div>
-          <div>
-            <span className="font-black text-base tracking-tight text-white block leading-none">
-              ATHLETE PLATFORM
-            </span>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-[#05b292]">
-              Multi-Institution Setup
-            </span>
+          <svg
+            width="30"
+            height="26"
+            viewBox="0 0 36 32"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path d="M2 27.5H7.5L18.5 3H12.5L4.5 21H2V27.5Z" fill="#1152d4" />
+            <path d="M14.5 27.5H20.5L31.5 3H25.5L14.5 27.5Z" fill="#1d63eb" />
+          </svg>
+          <div className="leading-none">
+            <div className="text-lg font-black italic tracking-tight text-[#0a1120]">
+              LIPS
+            </div>
+            <div className="text-[10px] font-bold text-slate-600 -mt-0.5">
+              Sports Tracker
+            </div>
           </div>
         </Link>
 
         <Link
           href="/admin"
-          className="text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+          className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-[#1152d4] hover:border-blue-200 transition-colors shadow-2xs"
         >
           Go to Dashboard →
         </Link>
       </header>
 
       {/* Main Onboarding Card */}
-      <main className="flex-1 flex items-center justify-center py-8">
-        <div className="w-full max-w-2xl bg-[#0b1f33] border border-slate-800 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-6">
+      <main className="flex-1 flex items-center justify-center py-6 sm:py-8">
+        <div className="w-full max-w-2xl bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-10 shadow-xl space-y-6">
           <div className="space-y-2 text-center">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#05b292]/15 border border-[#05b292]/30 text-[#2dd4bf] text-[11px] font-bold uppercase tracking-wider">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/80 text-[#1152d4] text-[11px] font-extrabold uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Self-Service Institution Onboarding</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0a1120]">
               Set Up Your Institution Workspace
             </h1>
-            <p className="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto">
+            <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto">
               Register a new school, college, or sports academy to get your own dedicated dashboard,
               or enter an invite code to join an existing institution.
             </p>
           </div>
 
           {/* Mode Switcher Tabs */}
-          <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#061523] rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80">
             <button
               type="button"
               onClick={() => {
                 setActiveTab("register");
                 setError("");
               }}
-              className={`py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`py-2.5 px-4 rounded-xl text-xs sm:text-[13px] font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 activeTab === "register"
-                  ? "bg-[#05b292] text-slate-950 shadow-md"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-[#1152d4] text-white shadow-sm"
+                  : "text-slate-600 hover:text-[#0a1120]"
               }`}
             >
               <Building2 className="w-4 h-4" />
@@ -239,10 +242,10 @@ export default function OnboardingPage() {
                 setActiveTab("join");
                 setError("");
               }}
-              className={`py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`py-2.5 px-4 rounded-xl text-xs sm:text-[13px] font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 activeTab === "join"
-                  ? "bg-[#ffca28] text-slate-950 shadow-md"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-[#1152d4] text-white shadow-sm"
+                  : "text-slate-600 hover:text-[#0a1120]"
               }`}
             >
               <KeyRound className="w-4 h-4" />
@@ -251,8 +254,9 @@ export default function OnboardingPage() {
           </div>
 
           {error && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-xs font-semibold">
-              {error}
+            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
             </div>
           )}
 
@@ -260,44 +264,45 @@ export default function OnboardingPage() {
           {activeTab === "register" ? (
             <form onSubmit={handleRegisterInstitution} className="space-y-4">
               {/* SCHOOL LOGO UPLOAD & LIVE BRANDING PREVIEW */}
-              <div className="rounded-2xl bg-[#061523] border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="rounded-2xl bg-[#f8fafc] border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="relative h-14 w-14 rounded-2xl border border-slate-700 bg-slate-900 flex items-center justify-center overflow-hidden shrink-0 shadow-md">
+                  <div className="relative h-14 w-14 rounded-2xl border border-blue-200 bg-blue-50 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs">
                     {isUploadingLogo ? (
-                      <Loader2 className="w-5 h-5 animate-spin text-[#05b292]" />
+                      <Loader2 className="w-5 h-5 animate-spin text-[#1152d4]" />
                     ) : instForm.logo_url ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={instForm.logo_url}
                         alt="School Logo Preview"
                         className="h-full w-full object-contain bg-white p-1"
                       />
                     ) : (
-                      <span className="text-base font-black tracking-tight text-[#05b292]">
+                      <span className="text-base font-black tracking-tight text-[#1152d4]">
                         {getSchoolInitials(instForm.name)}
                       </span>
                     )}
                   </div>
 
                   <div>
-                    <p className="text-xs font-bold text-white">
+                    <p className="text-xs font-bold text-[#0a1120]">
                       School / Academy Logo &amp; Branding
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-slate-500 mt-0.5">
                       Displayed on your Admin Dashboard header, sidebar &amp; fee receipts (PNG, JPG, WEBP, SVG • Max 5MB)
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition-colors cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs">
                     {isUploadingLogo ? (
                       <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#05b292]" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1152d4]" />
                         <span>Uploading...</span>
                       </>
                     ) : (
                       <>
-                        <ImagePlus className="w-3.5 h-3.5 text-[#05b292]" />
+                        <ImagePlus className="w-3.5 h-3.5 text-[#1152d4]" />
                         <span>{instForm.logo_url ? "Change Logo" : "Upload School Logo"}</span>
                       </>
                     )}
@@ -314,7 +319,7 @@ export default function OnboardingPage() {
                     <button
                       type="button"
                       onClick={() => setInstForm((prev) => ({ ...prev, logo_url: "" }))}
-                      className="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 transition-colors cursor-pointer"
+                      className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 transition-colors cursor-pointer"
                       title="Remove uploaded logo"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -325,7 +330,7 @@ export default function OnboardingPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2 space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">
+                  <label className="text-xs font-bold text-slate-700 block">
                     School / University / Academy Name *
                   </label>
                   <input
@@ -334,12 +339,12 @@ export default function OnboardingPage() {
                     placeholder="e.g., Delhi Public School or MES College"
                     value={instForm.name}
                     onChange={(e) => setInstForm({ ...instForm, name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#05b292]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">
+                  <label className="text-xs font-bold text-slate-700 block">
                     Institution Type *
                   </label>
                   <select
@@ -347,7 +352,7 @@ export default function OnboardingPage() {
                     onChange={(e) =>
                       setInstForm({ ...instForm, institution_type: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white focus:outline-none focus:border-[#05b292]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                   >
                     <option value="school">School / High School</option>
                     <option value="sports_academy">Sports Academy</option>
@@ -359,46 +364,46 @@ export default function OnboardingPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">City / Town</label>
+                  <label className="text-xs font-bold text-slate-700 block">City / Town</label>
                   <input
                     type="text"
                     placeholder="e.g., Malappuram"
                     value={instForm.city}
                     onChange={(e) => setInstForm({ ...instForm, city: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#05b292]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">District</label>
+                  <label className="text-xs font-bold text-slate-700 block">District</label>
                   <input
                     type="text"
                     placeholder="e.g., Malappuram"
                     value={instForm.district}
                     onChange={(e) => setInstForm({ ...instForm, district: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#05b292]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">State</label>
+                  <label className="text-xs font-bold text-slate-700 block">State</label>
                   <input
                     type="text"
                     placeholder="e.g., Kerala"
                     value={instForm.state}
                     onChange={(e) => setInstForm({ ...instForm, state: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#05b292]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">
+                  <label className="text-xs font-bold text-slate-700 block">
                     Admin Contact Email
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="email"
                       placeholder="admin@school.edu"
@@ -406,15 +411,15 @@ export default function OnboardingPage() {
                       onChange={(e) =>
                         setInstForm({ ...instForm, contact_email: e.target.value })
                       }
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#05b292]"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">Contact Phone</label>
+                  <label className="text-xs font-bold text-slate-700 block">Contact Phone</label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="tel"
                       placeholder="+91 98460 00000"
@@ -422,7 +427,7 @@ export default function OnboardingPage() {
                       onChange={(e) =>
                         setInstForm({ ...instForm, contact_phone: e.target.value })
                       }
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#05b292]"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                     />
                   </div>
                 </div>
@@ -432,7 +437,7 @@ export default function OnboardingPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3.5 px-6 rounded-2xl bg-[#05b292] hover:bg-[#06c7a3] text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg cursor-pointer disabled:opacity-50"
+                  className="w-full py-3.5 px-6 rounded-xl bg-[#1152d4] hover:bg-[#0d43b3] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-[#1152d4]/20 cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
@@ -441,7 +446,7 @@ export default function OnboardingPage() {
                     </>
                   ) : (
                     <>
-                      <span>Create Institution & Open Admin Dashboard</span>
+                      <span>Create Institution &amp; Open Admin Dashboard</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -452,7 +457,7 @@ export default function OnboardingPage() {
             /* TAB 2: JOIN EXISTING INSTITUTION BY CODE */
             <form onSubmit={handleJoinByCode} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-300 block">
+                <label className="text-xs font-bold text-slate-700 block">
                   Institution Code *
                 </label>
                 <input
@@ -466,21 +471,21 @@ export default function OnboardingPage() {
                       institution_code: e.target.value.toUpperCase(),
                     })
                   }
-                  className="w-full px-4 py-3 rounded-xl bg-[#061523] border border-slate-700 text-base font-mono font-bold uppercase tracking-wider text-white placeholder-slate-500 focus:outline-none focus:border-[#ffca28]"
+                  className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-base font-mono font-bold uppercase tracking-wider text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                 />
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-500">
                   Ask your School Admin for the Institution Code (for Little India Public School, use{" "}
-                  <strong className="text-white font-mono">LIPS-37</strong>).
+                  <strong className="text-[#0a1120] font-mono">LIPS-37</strong>).
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">Your Role</label>
+                  <label className="text-xs font-bold text-slate-700 block">Your Role</label>
                   <select
                     value={joinForm.role}
                     onChange={(e) => setJoinForm({ ...joinForm, role: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white focus:outline-none focus:border-[#ffca28]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                   >
                     <option value="coach">Coach / Trainer</option>
                     <option value="school_admin">School Co-Admin / Coordinator</option>
@@ -488,15 +493,15 @@ export default function OnboardingPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300 block">Primary Sport</label>
+                  <label className="text-xs font-bold text-slate-700 block">Primary Sport</label>
                   <select
                     value={joinForm.sport}
                     onChange={(e) => setJoinForm({ ...joinForm, sport: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#061523] border border-slate-700 text-sm text-white focus:outline-none focus:border-[#ffca28]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:bg-white focus:border-[#1152d4]"
                   >
-                    <option value="football">Football</option>
-                    <option value="swimming">Swimming</option>
-                    <option value="khokho">Kho Kho</option>
+                    <option value="football">⚽ Football</option>
+                    <option value="swimming">🏊 Swimming</option>
+                    <option value="khokho">🏃 Kho Kho</option>
                     <option value="all">All Sports</option>
                   </select>
                 </div>
@@ -506,7 +511,7 @@ export default function OnboardingPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3.5 px-6 rounded-2xl bg-[#ffca28] hover:bg-[#ffd54f] text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg cursor-pointer disabled:opacity-50"
+                  className="w-full py-3.5 px-6 rounded-xl bg-[#1152d4] hover:bg-[#0d43b3] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-[#1152d4]/20 cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
@@ -528,7 +533,7 @@ export default function OnboardingPage() {
 
       <footer className="text-center text-xs text-slate-500 py-2">
         Once your institution is created, you can create login accounts for your coaches and staff
-        inside <strong>Admin → Team & Access</strong>.
+        inside <strong className="text-slate-700">Admin → Team &amp; Access</strong>.
       </footer>
     </div>
   );

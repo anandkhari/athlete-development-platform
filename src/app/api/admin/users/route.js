@@ -322,14 +322,20 @@ export async function POST(request) {
 
       if (existingUsers.length > 0) {
         const existingUser = existingUsers[0];
-        clerkAccount = await client.users.updateUserMetadata(existingUser.id, {
+        const updatePayload = {
           publicMetadata: {
             ...(existingUser.publicMetadata || {}),
             ...metadataPayload,
           },
-        });
+        };
+        if (password && password.trim().length >= 8) {
+          updatePayload.password = password.trim();
+        }
+        clerkAccount = await client.users.updateUser(existingUser.id, updatePayload);
         clerkStatusNote =
-          "Linked existing account to this institution (existing password preserved).";
+          password && password.trim().length >= 8
+            ? "Updated existing account and set new password."
+            : "Linked existing account to this institution (existing password preserved).";
       } else {
         const createPayload = {
           emailAddress: [cleanEmail],
@@ -384,7 +390,7 @@ export async function POST(request) {
 
 /**
  * PATCH /api/admin/users
- * Updates a user's school-level role ('school_admin' | 'coach') or sport strictly within the caller's institution.
+ * Updates a user's school-level role ('school_admin' | 'coach'), sport, or password strictly within the caller's institution (or self).
  */
 export async function PATCH(request) {
   try {
@@ -395,7 +401,7 @@ export async function PATCH(request) {
 
     const supabase = getAdminSupabase();
     const body = await request.json();
-    const { clerkUserId, coachId, email, role, sport } = body;
+    const { clerkUserId, coachId, email, name, role, sport, newPassword, isSelf } = body;
 
     if (role && !ALLOWED_SCHOOL_ROLES.includes(role)) {
       return NextResponse.json(
@@ -404,35 +410,102 @@ export async function PATCH(request) {
       );
     }
 
+    if (newPassword !== undefined && String(newPassword).trim().length < 8) {
+      return NextResponse.json(
+        { error: "New password must be at least 8 characters long." },
+        { status: 400 }
+      );
+    }
+
     const targetSchoolId = context.schoolId;
+    const client = await clerkClient();
 
-    if (clerkUserId) {
-      const client = await clerkClient();
-      const existing = await client.users.getUser(clerkUserId);
+    // Case 1: Updating the currently logged-in user's own password
+    if (isSelf && context.userId) {
+      if (!newPassword) {
+        return NextResponse.json({ error: "New password is required." }, { status: 400 });
+      }
+      await client.users.updateUser(context.userId, {
+        password: String(newPassword).trim(),
+      });
+      return NextResponse.json({
+        success: true,
+        email: context.email,
+        message: "Your password has been updated successfully.",
+      });
+    }
+
+    let resolvedClerkId = clerkUserId || null;
+
+    // If no clerkUserId was passed, try looking up by email
+    if (!resolvedClerkId && email) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      const found = await client.users.getUserList({ emailAddress: [cleanEmail] });
+      const list = Array.isArray(found) ? found : found?.data || [];
+      if (list.length > 0) {
+        resolvedClerkId = list[0].id;
+      } else if (newPassword) {
+        // User was pre-authorized in DB without a Clerk account yet — create their Clerk account with this password
+        const nameParts = String(name || cleanEmail.split("@")[0]).trim().split(/\s+/);
+        const created = await client.users.createUser({
+          emailAddress: [cleanEmail],
+          firstName: nameParts[0] || "User",
+          lastName: nameParts.slice(1).join(" ") || "",
+          password: String(newPassword).trim(),
+          publicMetadata: {
+            role: role || "coach",
+            school_id: targetSchoolId,
+            sport: sport || "football",
+            coach_id: coachId || undefined,
+          },
+        });
+        return NextResponse.json({
+          success: true,
+          clerkUserId: created.id,
+          email: cleanEmail,
+          message: "Created login account and set password.",
+        });
+      }
+    }
+
+    if (resolvedClerkId) {
+      const existing = await client.users.getUser(resolvedClerkId);
       const existingMeta = existing.publicMetadata || {};
+      const isEditingOwnAccount = existing.id === context.userId;
 
-      // Never allow modifying a super_admin or a user from another institution
-      if (existingMeta.role === "super_admin") {
+      // Never allow modifying another super_admin, unless the super_admin is changing their own password
+      if (existingMeta.role === "super_admin" && !isEditingOwnAccount) {
         return NextResponse.json(
           { error: "Forbidden: Cannot modify a platform super administrator." },
           { status: 403 }
         );
       }
-      if (!context.isSuperAdmin && existingMeta.school_id && existingMeta.school_id !== targetSchoolId) {
+      if (
+        !context.isSuperAdmin &&
+        !isEditingOwnAccount &&
+        existingMeta.school_id &&
+        existingMeta.school_id !== targetSchoolId
+      ) {
         return NextResponse.json(
           { error: "Forbidden: User belongs to a different institution." },
           { status: 403 }
         );
       }
 
-      await client.users.updateUserMetadata(clerkUserId, {
+      const updateData = {
         publicMetadata: {
           ...existingMeta,
           role: role || existingMeta.role || "coach",
           school_id: existingMeta.school_id || targetSchoolId,
           sport: sport || existingMeta.sport || "football",
         },
-      });
+      };
+
+      if (newPassword) {
+        updateData.password = String(newPassword).trim();
+      }
+
+      await client.users.updateUser(resolvedClerkId, updateData);
     }
 
     if (coachId && sport) {
@@ -443,10 +516,16 @@ export async function PATCH(request) {
         .eq("school_id", targetSchoolId);
     }
 
-    return NextResponse.json({ success: true, email, role, school_id: targetSchoolId });
+    return NextResponse.json({
+      success: true,
+      email,
+      role,
+      school_id: targetSchoolId,
+      message: newPassword ? "Password updated successfully." : "Account updated.",
+    });
   } catch (err) {
     const msg =
-      err?.errors?.[0]?.longMessage || err?.errors?.[0]?.message || "Update failed";
+      err?.errors?.[0]?.longMessage || err?.errors?.[0]?.message || err?.message || "Update failed";
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 }
