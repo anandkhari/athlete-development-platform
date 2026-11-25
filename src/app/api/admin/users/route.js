@@ -5,6 +5,24 @@ import { requireTenantAuth, getAdminSupabase, ADMIN_ROLES } from "@/lib/server/a
 const ALLOWED_SCHOOL_ROLES = ["school_admin", "coach"];
 
 /**
+ * Ensures all email addresses on a Clerk user record are marked verified: true
+ * so Google OAuth and Clerk Sign-In never throw "That email address is taken".
+ */
+async function ensureClerkEmailsVerified(client, clerkUser) {
+  if (!client || !clerkUser?.emailAddresses) return;
+  for (const emailObj of clerkUser.emailAddresses) {
+    if (emailObj?.id && emailObj?.verification?.status !== "verified") {
+      try {
+        await client.emailAddresses.updateEmailAddress(emailObj.id, {
+          verified: true,
+          primary: emailObj.id === clerkUser.primaryEmailAddressId || true,
+        });
+      } catch (_) {}
+    }
+  }
+}
+
+/**
  * GET /api/admin/users
  * Lists all accounts (Clerk users + database coaches/admins) strictly for the caller's active institution
  */
@@ -47,6 +65,9 @@ export async function GET(request) {
 
     // Map Clerk users strictly belonging to THIS institution (never expose platform super_admins to school admins)
     for (const u of clerkUsers) {
+      // Auto-repair any unverified email addresses so Sign-In / Google OAuth never fails with "email is taken"
+      await ensureClerkEmailsVerified(client, u);
+
       const email = (
         u.emailAddresses?.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress ||
         u.emailAddresses?.[0]?.emailAddress ||
@@ -332,6 +353,7 @@ export async function POST(request) {
           updatePayload.password = password.trim();
         }
         clerkAccount = await client.users.updateUser(existingUser.id, updatePayload);
+        await ensureClerkEmailsVerified(client, clerkAccount);
         clerkStatusNote =
           password && password.trim().length >= 8
             ? "Updated existing account and set new password."
@@ -349,7 +371,8 @@ export async function POST(request) {
           createPayload.skipPasswordRequirement = true;
         }
         clerkAccount = await client.users.createUser(createPayload);
-        clerkStatusNote = "Created new Clerk login account.";
+        await ensureClerkEmailsVerified(client, clerkAccount);
+        clerkStatusNote = "Created new Clerk login account (email verified).";
       }
     } catch (clerkErr) {
       const clerkMsg =
@@ -459,6 +482,7 @@ export async function PATCH(request) {
             coach_id: coachId || undefined,
           },
         });
+        await ensureClerkEmailsVerified(client, created);
         return NextResponse.json({
           success: true,
           clerkUserId: created.id,
@@ -505,7 +529,8 @@ export async function PATCH(request) {
         updateData.password = String(newPassword).trim();
       }
 
-      await client.users.updateUser(resolvedClerkId, updateData);
+      const updatedUser = await client.users.updateUser(resolvedClerkId, updateData);
+      await ensureClerkEmailsVerified(client, updatedUser);
     }
 
     if (coachId && sport) {

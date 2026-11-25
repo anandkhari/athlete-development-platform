@@ -1,6 +1,6 @@
-"use client";
+﻿"use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SignIn, useSignIn, useUser } from "@clerk/nextjs";
@@ -25,6 +25,10 @@ export default function SignInPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [useStandardClerkWidget, setUseStandardClerkWidget] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/auth/password-login').catch(() => {});
+  }, []);
 
   const handleDirectPasswordLogin = async (e) => {
     e.preventDefault();
@@ -117,7 +121,7 @@ export default function SignInPage() {
           href="/sign-up"
           className="text-xs font-bold text-[#1152d4] hover:underline"
         >
-          Need an account? Sign Up →
+          Need an account? Sign Up â†’
         </Link>
       </header>
 
@@ -212,7 +216,7 @@ export default function SignInPage() {
                 onClick={() => setUseStandardClerkWidget(true)}
                 className="text-xs font-semibold text-slate-500 hover:text-[#1152d4] transition-colors cursor-pointer"
               >
-                Prefer Google Sign-In or Forgot Password? Click here →
+                Prefer Google Sign-In or Forgot Password? Click here â†’
               </button>
             </div>
           </div>
@@ -224,15 +228,16 @@ export default function SignInPage() {
               onClick={() => setUseStandardClerkWidget(false)}
               className="text-xs font-bold text-[#1152d4] hover:underline cursor-pointer"
             >
-              ← Back to Instant Password Login (No OTP)
+              â† Back to Instant Password Login (No OTP)
             </button>
           </div>
         )}
       </main>
 
       <footer className="text-center text-xs text-slate-400 py-2">
-        © 2026 LIPS Sports Tracker
+        Â© 2026 LIPS Sports Tracker
       </footer>
     </div>
   );
 }
+
