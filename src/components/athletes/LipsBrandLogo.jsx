@@ -6,32 +6,26 @@ import { cn } from "@/lib/utils";
 
 export default function LipsBrandLogo({ className = "", isDark = true, href = "/academy" }) {
   return (
-    <Link href={href} className={cn("inline-flex items-center gap-3.5 group", className)}>
-      {/* 4-Shape Geometric Brand Icon */}
-      <div className="grid grid-cols-2 gap-1 w-9 h-9 shrink-0 group-hover:scale-105 transition-transform">
-        {/* Top-Left: Yellow Circle */}
-        <div className="w-4 h-4 rounded-full bg-[#f59e0b]" />
-        {/* Top-Right: Coral/Orange Triangle */}
-        <div
-          className="w-4 h-4 bg-[#f43f5e]"
-          style={{ clipPath: "polygon(50% 0%, 0% 100%, 100% 100%)" }}
+    <Link href={href} className={cn("inline-flex items-center gap-3 group", className)}>
+      {/* Official LIPS Sports Academy Emblem */}
+      <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform overflow-hidden">
+        <img
+          src="/lips-sports-academy-logo.png"
+          alt="LIPS Sports Academy Logo"
+          className="w-full h-full object-contain"
         />
-        {/* Bottom-Left: Teal/Cyan Rounded Square */}
-        <div className="w-4 h-4 rounded-sm bg-[#05b292]" />
-        {/* Bottom-Right: Coral/Pink Arch / Semi-Circle */}
-        <div className="w-4 h-4 rounded-t-full bg-[#ef4444]" />
       </div>
 
-      {/* Brand Wordmark & Life Education Subtitle */}
+      {/* Brand Wordmark & Subtitle */}
       <div className="flex items-center gap-3">
-        <span
+        {/* <span
           className={cn(
             "text-2xl font-black tracking-tight leading-none",
             isDark ? "text-white" : "text-slate-950"
           )}
         >
           LIPS
-        </span>
+        </span> */}
 
         <div className={cn("border-l pl-3 py-0.5", isDark ? "border-slate-700" : "border-slate-300")}>
           <div
@@ -48,11 +42,10 @@ export default function LipsBrandLogo({ className = "", isDark = true, href = "/
               isDark ? "text-emerald-400" : "text-emerald-700"
             )}
           >
-            —— Life Education ——
+            —— Sports Academy ——
           </div>
         </div>
       </div>
     </Link>
   );
 }
-

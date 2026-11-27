@@ -207,8 +207,11 @@ export async function GET(request) {
         else sport = "football";
       }
 
+      // Kho Kho scholarship & standard students train together under the same coach as one Full Squad
       let batchType = "combined";
-      if (scholarshipCount > 0 && standardCount === 0) batchType = "scholarship";
+      if (sport === "khokho") {
+        batchType = "combined";
+      } else if (scholarshipCount > 0 && standardCount === 0) batchType = "scholarship";
       else if (standardCount > 0 && scholarshipCount === 0) batchType = "standard";
       else if (scholarshipCount === 0 && standardCount === 0) {
         if (noteLower.includes("scholarship")) batchType = "scholarship";
@@ -216,7 +219,9 @@ export async function GET(request) {
       }
 
       let batchStudentCount = sessAtt.length;
-      if (batchStudentCount === 0 && rosterBySport[sport]) {
+      if (sport === "khokho" && rosterBySport.khokho) {
+        batchStudentCount = Math.max(sessAtt.length, rosterBySport.khokho.total);
+      } else if (batchStudentCount === 0 && rosterBySport[sport]) {
         if (batchType === "scholarship") batchStudentCount = rosterBySport[sport].scholarship;
         else if (batchType === "standard") batchStudentCount = rosterBySport[sport].standard;
         else batchStudentCount = rosterBySport[sport].total;

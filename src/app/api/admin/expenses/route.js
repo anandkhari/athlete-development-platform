@@ -213,10 +213,14 @@ export async function GET(request) {
       }
 
       // Determine batch type: 'scholarship' | 'standard' | 'combined'
+      // Kho Kho scholarship & standard students train together under the same coach as one Full Squad
       let batchType = "combined";
       let batchLabel = "Combined Squad";
 
-      if (scholarshipStudents > 0 && standardStudents === 0) {
+      if (sport === "khokho") {
+        batchType = "combined";
+        batchLabel = "Full Squad";
+      } else if (scholarshipStudents > 0 && standardStudents === 0) {
         batchType = "scholarship";
         batchLabel = "Scholarship Batch";
       } else if (standardStudents > 0 && scholarshipStudents === 0) {
@@ -237,7 +241,9 @@ export async function GET(request) {
 
       // Batch Student Count (for refreshment calculation: refreshments are ordered for the batch size)
       let batchStudentCount = sessAtt.length;
-      if (batchStudentCount === 0 && rosterCounts[sport]) {
+      if (sport === "khokho" && rosterCounts.khokho) {
+        batchStudentCount = Math.max(sessAtt.length, rosterCounts.khokho.total);
+      } else if (batchStudentCount === 0 && rosterCounts[sport]) {
         if (batchType === "scholarship") batchStudentCount = rosterCounts[sport].scholarship;
         else if (batchType === "standard") batchStudentCount = rosterCounts[sport].standard;
         else batchStudentCount = rosterCounts[sport].total;

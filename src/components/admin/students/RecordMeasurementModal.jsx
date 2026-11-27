@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import {
   X,
   Activity,
@@ -15,20 +15,53 @@ import {
   Dumbbell,
   Timer,
   Zap,
+  Trophy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export default function RecordMeasurementModal({
-  isOpen,
+const ATHLETIC_RATING_FIELDS = [
+  { key: "speed", label: "Speed" },
+  { key: "acceleration", label: "Acceleration" },
+  { key: "stamina", label: "Stamina" },
+  { key: "strength", label: "Strength" },
+];
+
+const TECHNICAL_RATING_FIELDS = [
+  { key: "dribbling", label: "Dribbling" },
+  { key: "ball_control", label: "Ball Control" },
+  { key: "passing", label: "Passing" },
+  { key: "shoot", label: "Shooting" },
+  { key: "tackle", label: "Tackling" },
+];
+
+const ALL_RATING_KEYS = [
+  ...ATHLETIC_RATING_FIELDS.map((f) => f.key),
+  ...TECHNICAL_RATING_FIELDS.map((f) => f.key),
+];
+
+export default function RecordMeasurementModal(props) {
+  if (!props.isOpen || !props.player) return null;
+  return <RecordMeasurementForm key={props.player.id} {...props} />;
+}
+
+function RecordMeasurementForm({
   onClose,
   player,
   initialHeight = null,
   initialWeight = null,
+  initialRatings = null,
+  defaultOpenRatings = false,
   onSuccess,
 }) {
-  const [height, setHeight] = useState("");
-  const [weight, setWeight] = useState("");
-  const [measurementDate, setMeasurementDate] = useState("");
+  const [height, setHeight] = useState(() =>
+    initialHeight?.value ? String(initialHeight.value) : ""
+  );
+  const [weight, setWeight] = useState(() =>
+    initialWeight?.value ? String(initialWeight.value) : ""
+  );
+  const [measurementDate, setMeasurementDate] = useState(
+    () => new Date().toISOString().split("T")[0]
+  );
   const [notes, setNotes] = useState("");
 
   // Optional fitness metrics
@@ -39,27 +72,27 @@ export default function RecordMeasurementModal({
   const [pushups, setPushups] = useState("");
   const [coreHold, setCoreHold] = useState("");
 
+  // 9 Core Skill & Card Ratings (0-10 scale)
+  const [skillRatings, setSkillRatings] = useState(() => {
+    const nextRatings = {};
+    ALL_RATING_KEYS.forEach((k) => {
+      const val = initialRatings?.[k];
+      nextRatings[k] = val !== undefined && val !== null && val !== "" ? String(val) : "";
+    });
+    return nextRatings;
+  });
+
+  const [showSkillRatings, setShowSkillRatings] = useState(() => {
+    const hasAnyInitial = ALL_RATING_KEYS.some((k) => {
+      const val = initialRatings?.[k];
+      return val !== undefined && val !== null && val !== "";
+    });
+    return Boolean(defaultOpenRatings || hasAnyInitial);
+  });
   const [showAdvancedTests, setShowAdvancedTests] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
-
-  useEffect(() => {
-    if (isOpen) {
-      setHeight(initialHeight?.value ? String(initialHeight.value) : "");
-      setWeight(initialWeight?.value ? String(initialWeight.value) : "");
-      setMeasurementDate(new Date().toISOString().split("T")[0]);
-      setNotes("");
-      setSprint20m("");
-      setAgilityTTest("");
-      setEnduranceLevel("");
-      setEnduranceDistance("");
-      setPushups("");
-      setCoreHold("");
-      setError("");
-      setSuccessMsg("");
-    }
-  }, [isOpen, initialHeight, initialWeight]);
 
   // Live BMI calculation
   const computedBMI = useMemo(() => {
@@ -86,7 +119,34 @@ export default function RecordMeasurementModal({
     return { val, status, colorClass };
   }, [height, weight]);
 
-  if (!isOpen || !player) return null;
+  // Live 6-Pillar & OVR Preview (matches AthleteFifaCard & Athlete Passport formula)
+  const liveCardPreview = useMemo(() => {
+    const num = (v) =>
+      v !== "" && v !== null && v !== undefined && !isNaN(Number(v)) ? Number(v) : null;
+    const avgPair = (a, b) => {
+      if (a !== null && b !== null) return Math.round(((a + b) / 2) * 10);
+      if (a !== null) return Math.round(a * 10);
+      if (b !== null) return Math.round(b * 10);
+      return null;
+    };
+
+    const pac = avgPair(num(skillRatings.speed), num(skillRatings.acceleration));
+    const sho = num(skillRatings.shoot) !== null ? Math.round(num(skillRatings.shoot) * 10) : null;
+    const pas = num(skillRatings.passing) !== null ? Math.round(num(skillRatings.passing) * 10) : null;
+    const dri = avgPair(num(skillRatings.dribbling), num(skillRatings.ball_control));
+    const def = num(skillRatings.tackle) !== null ? Math.round(num(skillRatings.tackle) * 10) : null;
+    const phy = avgPair(num(skillRatings.stamina), num(skillRatings.strength));
+
+    const valid = [pac, sho, pas, dri, def, phy].filter((v) => v !== null);
+    const ovr =
+      valid.length > 0 ? Math.round(valid.reduce((sum, v) => sum + v, 0) / valid.length) : null;
+
+    return { ovr, pac, sho, pas, dri, def, phy, hasAny: valid.length > 0 };
+  }, [skillRatings]);
+
+  const updateRatingField = (key, value) => {
+    setSkillRatings((prev) => ({ ...prev, [key]: value }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -106,6 +166,33 @@ export default function RecordMeasurementModal({
       return;
     }
 
+    // Validate all entered 0-10 skill ratings
+    const parsedSkillPayload = {};
+    for (const key of ALL_RATING_KEYS) {
+      const raw = skillRatings[key];
+      if (raw !== "" && raw !== null && raw !== undefined) {
+        const val = parseFloat(raw);
+        if (isNaN(val) || val < 0 || val > 10) {
+          setError(`All skill ratings must be between 0 and 10 (check "${key.replace("_", " ")}").`);
+          return;
+        }
+        parsedSkillPayload[key] = val;
+      }
+    }
+
+    const hasAnything =
+      parsedH !== null ||
+      parsedW !== null ||
+      Object.keys(parsedSkillPayload).length > 0 ||
+      [sprint20m, agilityTTest, enduranceLevel, enduranceDistance, pushups, coreHold].some(
+        (v) => v !== ""
+      );
+
+    if (!hasAnything) {
+      setError("Please enter at least one measurement or skill rating to save.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const payload = {
@@ -120,6 +207,7 @@ export default function RecordMeasurementModal({
         endurance_distance: enduranceDistance || undefined,
         strength_pushups: pushups || undefined,
         strength_core_hold: coreHold || undefined,
+        ...parsedSkillPayload,
       };
 
       const res = await fetch("/api/admin/players/measurements", {
@@ -133,7 +221,7 @@ export default function RecordMeasurementModal({
         throw new Error(json.error || "Failed to save measurements");
       }
 
-      setSuccessMsg("Measurements updated successfully!");
+      setSuccessMsg("Measurements & skill ratings updated successfully!");
       if (onSuccess) {
         onSuccess();
       }
@@ -149,7 +237,7 @@ export default function RecordMeasurementModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 sm:p-7 my-8 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <div className="relative w-full max-w-2xl bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 sm:p-7 my-8 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
           <div className="flex items-center gap-3">
@@ -157,9 +245,12 @@ export default function RecordMeasurementModal({
               <Activity className="w-5 h-5 stroke-[2.5]" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Record Physical Measurements</h2>
+              <h2 className="text-lg font-bold text-slate-900">
+                Record Measurements &amp; Skill Ratings
+              </h2>
               <p className="text-xs text-slate-500">
-                Updating height, weight & fitness metrics for <span className="font-semibold text-slate-700">{player.name}</span>
+                Updating height, weight &amp; out-of-10 card ratings for{" "}
+                <span className="font-semibold text-slate-700">{player.name}</span>
               </p>
             </div>
           </div>
@@ -188,7 +279,126 @@ export default function RecordMeasurementModal({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Section 1: Core Anthropometric Metrics */}
+          {/* Section 1: Skill & FIFA Card Ratings (Out of 10) */}
+          <div className="rounded-2xl border border-emerald-200/90 overflow-hidden bg-emerald-50/30">
+            <button
+              type="button"
+              onClick={() => setShowSkillRatings(!showSkillRatings)}
+              className="w-full p-4 bg-emerald-50/70 hover:bg-emerald-50 text-left flex items-center justify-between text-xs font-bold text-slate-800 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-emerald-600" />
+                <span>Skill &amp; Passport Card Ratings (Out of 10)</span>
+                {liveCardPreview.ovr !== null && (
+                  <span className="ml-1 px-2 py-0.5 rounded-full bg-[#061523] text-white text-[10px] font-black tabular-nums">
+                    {liveCardPreview.ovr} OVR
+                  </span>
+                )}
+              </div>
+              {showSkillRatings ? (
+                <ChevronUp className="w-4 h-4 text-slate-500" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-500" />
+              )}
+            </button>
+
+            {showSkillRatings && (
+              <div className="p-4 space-y-4 bg-white border-t border-emerald-100">
+                {/* Live 6-Pillar FIFA Preview Strip */}
+                {liveCardPreview.hasAny && (
+                  <div className="rounded-xl bg-[#061523] text-white p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Live Passport Preview
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-[#05b292] text-[#061523] text-xs font-black tabular-nums">
+                        {liveCardPreview.ovr} OVR
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-bold tabular-nums">
+                      {[
+                        ["PAC", liveCardPreview.pac],
+                        ["SHO", liveCardPreview.sho],
+                        ["PAS", liveCardPreview.pas],
+                        ["DRI", liveCardPreview.dri],
+                        ["DEF", liveCardPreview.def],
+                        ["PHY", liveCardPreview.phy],
+                      ].map(([code, val]) => (
+                        <span key={code} className="text-slate-300">
+                          {code}{" "}
+                          <strong className="text-white">{val !== null ? val : "—"}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Athletic Ratings (4) */}
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 mb-2">
+                    Athletic Ratings (0 – 10)
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {ATHLETIC_RATING_FIELDS.map((field) => (
+                      <div key={field.key}>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          {field.label}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="10"
+                            placeholder="e.g. 8"
+                            value={skillRatings[field.key]}
+                            onChange={(e) => updateRatingField(field.key, e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 pr-9"
+                          />
+                          <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
+                            /10
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Technical Ratings (5) */}
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 mb-2">
+                    Technical Ratings (0 – 10)
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {TECHNICAL_RATING_FIELDS.map((field) => (
+                      <div key={field.key}>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          {field.label}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="10"
+                            placeholder="e.g. 7.5"
+                            value={skillRatings[field.key]}
+                            onChange={(e) => updateRatingField(field.key, e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 pr-9"
+                          />
+                          <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
+                            /10
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Core Anthropometric Metrics */}
           <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-4">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
               <Scale className="w-4 h-4 text-blue-600" />
@@ -248,7 +458,9 @@ export default function RecordMeasurementModal({
                   BMI
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500 font-medium">Calculated Body Mass Index</div>
+                  <div className="text-xs text-slate-500 font-medium">
+                    Calculated Body Mass Index
+                  </div>
                   <div className="text-sm font-black text-slate-900">
                     {computedBMI ? `${computedBMI.val} kg/m²` : "— Enter Height & Weight —"}
                   </div>
@@ -282,7 +494,7 @@ export default function RecordMeasurementModal({
             </div>
           </div>
 
-          {/* Section 2: Expandable Athletic & Physical Capacity Tests */}
+          {/* Section 3: Expandable Athletic & Physical Capacity Tests */}
           <div className="rounded-2xl border border-slate-200 overflow-hidden">
             <button
               type="button"
@@ -291,9 +503,13 @@ export default function RecordMeasurementModal({
             >
               <div className="flex items-center gap-2">
                 <Dumbbell className="w-4 h-4 text-emerald-600" />
-                <span>Athletic & Physical Capacity Tests (Sprint, Agility, Core, Strength)</span>
+                <span>Fitness Benchmarks (Sprint, Agility, Push-ups, Core)</span>
               </div>
-              {showAdvancedTests ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+              {showAdvancedTests ? (
+                <ChevronUp className="w-4 h-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              )}
             </button>
 
             {showAdvancedTests && (
@@ -398,11 +614,12 @@ export default function RecordMeasurementModal({
           {/* Notes */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Screening & Coach Notes <span className="text-slate-400 font-normal">(Optional)</span>
+              Screening &amp; Coach Notes{" "}
+              <span className="text-slate-400 font-normal">(Optional)</span>
             </label>
             <textarea
               rows={2}
-              placeholder="e.g. Good physical posture, steady growth trajectory..."
+              placeholder="e.g. Strong ball control and pace improvement..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs resize-none"
@@ -427,12 +644,12 @@ export default function RecordMeasurementModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving Measurements...</span>
+                  <span>Saving...</span>
                 </>
               ) : (
                 <>
                   <Save className="w-4 h-4" />
-                  <span>Save Measurements</span>
+                  <span>Save Ratings &amp; Measurements</span>
                 </>
               )}
             </button>

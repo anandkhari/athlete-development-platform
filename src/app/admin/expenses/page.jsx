@@ -616,7 +616,7 @@ export default function ExpensesPage() {
               </div>
             </div>
 
-            {/* Kho Kho Batch Reference */}
+            {/* Kho Kho Batch Reference (Full Squad — same coach for Scholarship & Standard) */}
             <div className="p-3.5 rounded-2xl border border-purple-200/80 bg-purple-50/40">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-extrabold text-purple-900 flex items-center gap-1">
@@ -626,24 +626,32 @@ export default function ExpensesPage() {
               <div className="space-y-1.5 text-xs">
                 <div className="flex items-center justify-between bg-white/90 px-2.5 py-1.5 rounded-lg border border-purple-100">
                   <span className="text-slate-600 font-semibold">
-                    🎓 Scholarship ({rosterCounts.khokho?.scholarship || 16})
+                    👥 Full Squad ({rosterCounts.khokho?.total || 24})
                   </span>
                   <span className="font-black text-slate-900">
                     {formatINR(
-                      (Number(coachSessionFee) || 0) +
-                        (rosterCounts.khokho?.scholarship || 16) * (Number(refreshmentPerStudent) || 0)
+                      (useCustomSportRates
+                        ? Number(sportCoachFees.khokho ?? coachSessionFee) || 0
+                        : Number(coachSessionFee) || 0) +
+                        (rosterCounts.khokho?.total || 24) *
+                          (useCustomSportRates
+                            ? Number(sportRefreshmentFees.khokho ?? refreshmentPerStudent) || 0
+                            : Number(refreshmentPerStudent) || 0)
                     )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between bg-white/90 px-2.5 py-1.5 rounded-lg border border-purple-100">
                   <span className="text-slate-600 font-semibold">
-                    🏅 Standard ({rosterCounts.khokho?.standard || 8})
+                    🎓 Schol ({rosterCounts.khokho?.scholarship || 16}) / Std ({rosterCounts.khokho?.standard || 8})
                   </span>
-                  <span className="font-black text-slate-900">
+                  <span className="font-bold text-slate-600">
                     {formatINR(
-                      (Number(coachSessionFee) || 0) +
-                        (rosterCounts.khokho?.standard || 8) * (Number(refreshmentPerStudent) || 0)
-                    )}
+                      (rosterCounts.khokho?.total || 24) *
+                        (useCustomSportRates
+                          ? Number(sportRefreshmentFees.khokho ?? refreshmentPerStudent) || 0
+                          : Number(refreshmentPerStudent) || 0)
+                    )}{" "}
+                    ref
                   </span>
                 </div>
               </div>

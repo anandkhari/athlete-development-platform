@@ -127,7 +127,7 @@ export async function GET(request) {
         .order("name", { ascending: true }),
       supabase
         .from("assessment_results")
-        .select("player_id, metric_value, assessment_parameters!inner(code)")
+        .select("player_id, metric_value, recorded_at, assessment_parameters!inner(code)")
         .in("assessment_parameters.code", [
           "dribbling",
           "passing",
@@ -138,22 +138,26 @@ export async function GET(request) {
           "shoot",
           "strength",
           "acceleration",
-        ]),
+        ])
+        .order("recorded_at", { ascending: false }),
     ]);
 
     if (pErr) {
       return NextResponse.json({ error: pErr.message }, { status: 500 });
     }
 
-    // Group raw 1-10 parameters by player_id
+    // Group latest raw 1-10 parameters by player_id (rows are sorted newest -> oldest)
     const rawByPlayerId = new Map();
     (cardResults || []).forEach((row) => {
       const code = row.assessment_parameters?.code;
-      if (!code) return;
+      if (!code || row.metric_value === null || row.metric_value === undefined) return;
       if (!rawByPlayerId.has(row.player_id)) {
         rawByPlayerId.set(row.player_id, {});
       }
-      rawByPlayerId.get(row.player_id)[code] = Number(row.metric_value);
+      const existing = rawByPlayerId.get(row.player_id);
+      if (existing[code] === undefined) {
+        existing[code] = Number(row.metric_value);
+      }
     });
 
     const normalizeSportKey = (s) => {

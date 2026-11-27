@@ -1,557 +1,702 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import {
-  User,
-  Share2,
-  Printer,
-  Edit,
-  CheckCircle2,
-  AlertTriangle,
-  Zap,
-  ShieldCheck,
-  Disc,
-  CornerUpRight,
-  Target,
-  CircleDot,
-  Flame,
-  Footprints,
-  Scale,
-  Activity,
-  Compass,
-  Cpu,
-  CalendarDays,
-  Loader2,
-  Trophy,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { createBrowserClient } from "@supabase/ssr";
-import SkillCard from "@/components/SkillCard";
-import TechnicalRadarChart from "@/components/TechnicalRadarChart";
-import AttendanceDashboard from "@/components/AttendanceDashboard";
+import {
+  ArrowLeft,
+  Check,
+  Heart,
+  Loader2,
+  Menu,
+  Printer,
+  Ruler,
+  Scale,
+  Share2,
+  Timer,
+  TrendingUp,
+  Trophy,
+  User,
+  Users,
+  X,
+  Activity,
+  Dumbbell,
+} from "lucide-react";
 
-// Font Awesome / Lucide mapping for skill categories
-const getSkillIconComponent = (name) => {
-  const n = name.toLowerCase();
-  if (n.includes("drive") || n.includes("control")) return Zap;
-  if (n.includes("defend")) return ShieldCheck;
-  if (n.includes("receive")) return Disc;
-  if (n.includes("pass")) return CornerUpRight;
-  if (n.includes("shoot")) return Target;
-  if (n.includes("header")) return CircleDot;
-  if (n.includes("tackle")) return Flame;
-  if (n.includes("right foot") || n.includes("left foot")) return Footprints;
-  if (n.includes("balance") || n.includes("stability")) return Scale;
-  if (n.includes("reaction") || n.includes("motor")) return Activity;
-  if (n.includes("positioning")) return Compass;
-  if (n.includes("pressure")) return Cpu;
-  if (n.includes("speed")) return Zap;
-  if (n.includes("endurance")) return Activity;
-  return CircleDot;
-};
-
-export default function StudentDashboardPage() {
-  const params = useParams();
-  const playerId = params.id;
-
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+function SportBadgeIcon({ sportKey, className = "w-3.5 h-3.5" }) {
+  if (sportKey === "swimming") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" className={className}>
+        <path d="M2 12c2.5-1.5 5.5-1.5 8 0s5.5 1.5 8 0 3.5-1 4-1.2" strokeLinecap="round" />
+        <path d="M2 17c2.5-1.5 5.5-1.5 8 0s5.5 1.5 8 0 3.5-1 4-1.2" strokeLinecap="round" />
+        <circle cx="12" cy="6" r="2.2" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  if (sportKey === "badminton") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+        <circle cx="12" cy="18" r="2.8" fill="currentColor" stroke="none" />
+        <path d="M9.5 16L6 5h12l-3.5 11z" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (sportKey === "khokho") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" className={className}>
+        <circle cx="16" cy="4.5" r="2.2" fill="currentColor" stroke="none" />
+        <path d="M7 20l3-5.5 4 2 2-5-4-2.5-3 2-3-2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className}>
+      <circle cx="12" cy="12" r="9.5" />
+      <polygon points="12,7.5 15.2,9.8 14,13.6 10,13.6 8.8,9.8" fill="currentColor" stroke="none" />
+    </svg>
   );
+}
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [playerInfo, setPlayerInfo] = useState(null);
-  const [technicalRadarData, setTechnicalRadarData] = useState([]);
-  const [skillCategories, setSkillCategories] = useState([]);
-  const [insights, setInsights] = useState({
-    strengths: [],
-    weaknesses: [],
-    summary: { strong: 0, dev: 0, practice: 0, total: 0 },
+function SixPillarRadar({ pillars }) {
+  const cx = 135;
+  const cy = 128;
+  const maxR = 76;
+  const levels = [0.25, 0.5, 0.75, 1];
+  const count = pillars.length;
+
+  const getPoint = (idx, ratio) => {
+    const angle = (Math.PI * 2 * idx) / count - Math.PI / 2;
+    return [cx + Math.cos(angle) * maxR * ratio, cy + Math.sin(angle) * maxR * ratio];
+  };
+
+  const dataPoints = pillars.map((p, idx) => {
+    const val = typeof p.value === "number" ? Math.min(100, Math.max(0, p.value)) : 0;
+    return getPoint(idx, val / 100);
   });
-  const [attendanceData, setAttendanceData] = useState(null);
-  const [physicalMetrics, setPhysicalMetrics] = useState({
-    height_cm: null,
-    weight_kg: null,
-    bmi: null,
-    sprint_20m: null,
-    agility_t_test: null,
-    endurance_level: null,
-  });
 
-  useEffect(() => {
-    const fetchPlayerData = async () => {
-      if (!playerId) return;
-
-      // 1. Fetch Player Header Info (RPC / fallback table query)
-      let player = null;
-      try {
-        const { data: rpcPlayer } = await supabase.rpc("get_player_stats", { p_id: playerId });
-        if (rpcPlayer) player = Array.isArray(rpcPlayer) ? rpcPlayer[0] : rpcPlayer;
-      } catch (e) {
-        // Fallback to table select
-      }
-
-      if (!player) {
-        const { data: tblPlayer } = await supabase
-          .from("players")
-          .select("*, institutions(name)")
-          .eq("id", playerId)
-          .maybeSingle();
-        player = tblPlayer;
-      }
-
-      // 2. Fetch Attendance
-      const { data: attendance } = await supabase
-        .from("session_attendance")
-        .select("present, created_at, session_id, sessions(session_date, session_name)")
-        .eq("player_id", playerId);
-
-      const totalSessions = attendance?.length || 0;
-      const sessionsAttended = attendance?.filter((a) => a.present).length || 0;
-      const attendancePercent =
-        totalSessions > 0 ? Math.round((sessionsAttended / totalSessions) * 100) : 0;
-
-      let currentStreak = 0;
-      let bestStreak = 0;
-      let tempStreak = 0;
-      const history = (attendance || []).map((a) => {
-        const isPresent = Boolean(a.present);
-        if (isPresent) {
-          tempStreak++;
-          if (tempStreak > bestStreak) bestStreak = tempStreak;
-        } else {
-          tempStreak = 0;
-        }
-        return {
-          present: isPresent,
-          date: a.sessions?.session_date || a.created_at,
-          session: a.sessions?.session_name || "Training Session",
-        };
-      });
-      currentStreak = tempStreak;
-
-      setAttendanceData({
-        total_sessions: totalSessions,
-        present_count: sessionsAttended,
-        absent_count: totalSessions - sessionsAttended,
-        attendance_rate: attendancePercent,
-        current_streak: currentStreak,
-        best_streak: bestStreak,
-        history,
-      });
-
-      // 3. Fetch Technical, Qualitative, Physical & Assessment Parameter Stats from Supabase
-      const [{ data: techStats }, { data: qualStats }, { data: physTests }, { data: assessRows }] =
-        await Promise.all([
-          supabase.from("session_technical_skills").select("*").eq("player_id", playerId),
-          supabase.from("session_qualitative_ratings").select("*").eq("player_id", playerId),
-          supabase
-            .from("physical_tests_monthly")
-            .select("*")
-            .eq("player_id", playerId)
-            .order("test_date", { ascending: false }),
-          supabase
-            .from("assessment_results")
-            .select("metric_value, assessment_parameters!inner(code, name, category)")
-            .eq("player_id", playerId)
-            .order("recorded_at", { ascending: false }),
-        ]);
-
-      // Build map of latest assessment_results by parameter code
-      const latestParam = {};
-      (assessRows || []).forEach((r) => {
-        const code = r.assessment_parameters?.code;
-        if (code && latestParam[code] === undefined && r.metric_value !== null) {
-          latestParam[code] = Number(r.metric_value);
-        }
-      });
-
-      const latestPhysRow = physTests && physTests.length > 0 ? physTests[0] : null;
-      setPhysicalMetrics({
-        height_cm: latestParam.height_cm ?? null,
-        weight_kg: latestParam.weight_kg ?? null,
-        bmi: latestParam.bmi ?? null,
-        sprint_20m: latestParam.sprint_20m ?? latestPhysRow?.sprint_20m ?? null,
-        agility_t_test: latestParam.agility_t_test ?? latestPhysRow?.agility_t_test ?? null,
-        endurance_level: latestParam.endurance_level ?? latestPhysRow?.endurance_level ?? null,
-      });
-
-      const getAvg = (arr, key, multiplier = 1) => {
-        if (!arr || arr.length === 0) return 0;
-        const valid = arr.filter((item) => item[key] != null);
-        if (valid.length === 0) return 0;
-        const sum = valid.reduce((acc, curr) => acc + curr[key], 0);
-        return Math.round((sum / valid.length) * multiplier);
-      };
-
-      const toScore100 = (code, fallbackVal = 0) =>
-        latestParam[code] !== undefined ? Math.round(latestParam[code] * 10) : fallbackVal;
-
-      const mappedTech = [
-        {
-          skill: "Ball Control",
-          value: toScore100("ball_control", getAvg(techStats, "drive_control_rating", 20)),
-        },
-        {
-          skill: "Dribbling",
-          value: toScore100("dribbling", getAvg(techStats, "receive_ball_percent")),
-        },
-        {
-          skill: "Passing",
-          value: toScore100("passing", getAvg(techStats, "pass_accuracy_percent")),
-        },
-        {
-          skill: "Shooting",
-          value: toScore100("shoot", getAvg(techStats, "shooting_accuracy")),
-        },
-        {
-          skill: "Tackling",
-          value: toScore100("tackle", getAvg(techStats, "tackle_success")),
-        },
-        {
-          skill: "Speed",
-          value: toScore100("speed", 0),
-        },
-        {
-          skill: "Acceleration",
-          value: toScore100("acceleration", 0),
-        },
-        {
-          skill: "Stamina",
-          value: toScore100("stamina", 0),
-        },
-        {
-          skill: "Strength",
-          value: toScore100("strength", 0),
-        },
-      ].filter((item) => item.value > 0);
-
-      const mappedQual = [
-        { name: "Balance & Stability", score: getAvg(qualStats, "balance_stability", 20) },
-        { name: "Motor Reaction", score: getAvg(qualStats, "motor_reaction", 20) },
-        { name: "Positioning Sense", score: getAvg(qualStats, "positioning_sense", 20) },
-        { name: "Pressure Management", score: getAvg(qualStats, "pressure_management", 20) },
-        { name: "Adaptation", score: getAvg(qualStats, "adaptation", 20) },
-      ].filter((item) => item.score > 0);
-
-      const realPhysicalSkills = [
-        { name: "Speed", score: toScore100("speed", 0) },
-        { name: "Acceleration", score: toScore100("acceleration", 0) },
-        { name: "Stamina", score: toScore100("stamina", 0) },
-        { name: "Strength", score: toScore100("strength", 0) },
-      ].filter((item) => item.score > 0);
-
-      const formattedTechSkills = mappedTech.map((t) => ({ name: t.skill, score: t.value }));
-      const allTrackedSkills = [...formattedTechSkills, ...mappedQual];
-      const sortedSkills = [...allTrackedSkills].sort((a, b) => b.score - a.score);
-
-      const strengths = sortedSkills.slice(0, 3);
-      const weaknesses = sortedSkills.slice(-3).reverse();
-
-      const summary = {
-        strong: allTrackedSkills.filter((s) => s.score >= 80).length,
-        dev: allTrackedSkills.filter((s) => s.score >= 60 && s.score < 80).length,
-        practice: allTrackedSkills.filter((s) => s.score < 60).length,
-        total: allTrackedSkills.length,
-      };
-
-      const avgTechScore =
-        mappedTech.length > 0
-          ? Math.round(
-              mappedTech.reduce((acc, curr) => acc + curr.value, 0) / mappedTech.length
-            )
-          : 0;
-
-      setPlayerInfo({
-        name: player?.name || "Student Athlete",
-        jersey: player?.jersey_number || "-",
-        position: player?.position || "MID",
-        photo_url: player?.photo_url || null,
-        institution_name: player?.institutions?.name || "Little India Public School",
-        grade_class: player?.grade_class || null,
-        attendance: `${sessionsAttended}/${totalSessions}`,
-        attendancePercent,
-        avgTechScore,
-      });
-
-      setTechnicalRadarData(mappedTech);
-      setSkillCategories(
-        [
-          { title: "1. Physical & Athletic Ratings", skills: realPhysicalSkills },
-          { title: "2. Technical & Card Skill Ratings", skills: formattedTechSkills },
-          { title: "3. Coordinative Capacity (Qualitative)", skills: mappedQual },
-        ].filter((cat) => cat.skills.length > 0)
-      );
-
-      setInsights({ strengths, weaknesses, summary });
-      setIsLoading(false);
-    };
-
-    fetchPlayerData();
-  }, [supabase, playerId]);
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex justify-center items-center bg-slate-50">
-        <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
-      </div>
-    );
-  }
-
-  if (!playerInfo) {
-    return (
-      <div className="min-h-screen flex justify-center items-center text-slate-500 bg-slate-50 font-sans">
-        Player profile not found.
-      </div>
-    );
-  }
+  const polygonStr = dataPoints.map((pt) => pt.join(",")).join(" ");
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] font-sans pb-24 text-slate-800">
-      
-      {/* Container max 1280px */}
-      <div className="max-w-[1280px] mx-auto p-4 sm:p-8 space-y-8">
+    <svg viewBox="0 0 270 256" className="w-full max-w-[235px] sm:max-w-[260px] h-auto mx-auto">
+      {/* Concentric Hex Grids */}
+      {levels.map((lvl) => {
+        const pts = pillars.map((_, idx) => getPoint(idx, lvl).join(",")).join(" ");
+        return (
+          <polygon
+            key={lvl}
+            points={pts}
+            fill={lvl === 1 ? "#f8fafc" : "none"}
+            stroke="#cbd5e1"
+            strokeWidth={lvl === 1 ? "1.1" : "0.85"}
+          />
+        );
+      })}
 
-        {/* 1. HEADER SECTION */}
-        <div className="bg-white border border-[#e5e7eb] rounded-2xl p-6 shadow-[0_4px_6px_rgba(0,0,0,0.05)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-center gap-5">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-500 text-white flex items-center justify-center font-bold text-2xl shadow-md overflow-hidden relative border border-slate-200">
-              {playerInfo.photo_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={playerInfo.photo_url}
-                  alt={playerInfo.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                playerInfo.name.charAt(0)
-              )}
+      {/* Radial Spokes */}
+      {pillars.map((_, idx) => {
+        const [x, y] = getPoint(idx, 1);
+        return (
+          <line
+            key={idx}
+            x1={cx}
+            y1={cy}
+            x2={x}
+            y2={y}
+            stroke="#e2e8f0"
+            strokeWidth="0.9"
+          />
+        );
+      })}
+
+      {/* Filled Teal Data Polygon */}
+      <polygon
+        points={polygonStr}
+        fill="rgba(16, 185, 129, 0.24)"
+        stroke="#05b292"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+
+      {/* Vertex Dots */}
+      {dataPoints.map(([x, y], idx) => (
+        <circle
+          key={idx}
+          cx={x}
+          cy={y}
+          r="3.8"
+          fill="#05b292"
+          stroke="#ffffff"
+          strokeWidth="1.6"
+        />
+      ))}
+
+      {/* Pillar Labels + Bold Scores */}
+      {pillars.map((p, idx) => {
+        const [lx, ly] = getPoint(idx, 1.32);
+        const yOffset = idx === 0 ? -4 : idx === 3 ? 6 : 0;
+        return (
+          <g key={p.code} transform={`translate(${lx}, ${ly + yOffset})`}>
+            <text
+              x="0"
+              y="-4"
+              textAnchor="middle"
+              className="fill-[#061523] text-[10.5px] font-extrabold tracking-wide"
+            >
+              {p.code}
+            </text>
+            <text
+              x="0"
+              y="10"
+              textAnchor="middle"
+              className="fill-[#061523] text-[11.5px] font-black tabular-nums"
+            >
+              {p.value ?? "—"}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export default function AthletePassportPage() {
+  const params = useParams();
+  const playerId = params?.id;
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [data, setData] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!playerId) return;
+    let cancelled = false;
+
+    async function loadPassport() {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/athletes/${playerId}`);
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error || "Athlete passport not found.");
+        }
+        if (!cancelled) {
+          setData(json);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || "Unable to load athlete passport.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadPassport();
+    return () => {
+      cancelled = true;
+    };
+  }, [playerId]);
+
+  const handleShare = async () => {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    const title = data?.athlete?.name
+      ? `${data.athlete.name} — LIPS Athlete Passport`
+      : "LIPS Athlete Passport";
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2200);
+      }
+    } catch {
+      // User dismissed share sheet
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#f4f7f6] flex flex-col items-center justify-center gap-3 text-slate-600">
+        <Loader2 className="w-8 h-8 animate-spin text-[#05b292]" />
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
+          Loading Athlete Passport…
+        </p>
+      </div>
+    );
+  }
+
+  if (error || !data?.athlete) {
+    return (
+      <div className="min-h-screen bg-[#f4f7f6] flex flex-col items-center justify-center px-6 text-center gap-4">
+        <div className="w-14 h-14 rounded-2xl bg-[#061523] text-[#05b292] flex items-center justify-center font-black text-xl">
+          L
+        </div>
+        <h1 className="text-xl font-black text-[#061523]">Athlete Passport Not Found</h1>
+        <p className="text-sm text-slate-500 max-w-sm">
+          {error || "This athlete profile could not be located."}
+        </p>
+        <Link
+          href="/athletes"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#061523] text-white text-xs font-bold hover:bg-[#0d2840] transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4 text-[#05b292]" />
+          Back to Athletes
+        </Link>
+      </div>
+    );
+  }
+
+  const { athlete, physical, performance, fitness_benchmarks: benchmarks } = data;
+  const hasHeightDelta =
+    typeof physical.height_delta_cm === "number" && physical.height_delta_cm !== 0;
+
+  return (
+    <div className="min-h-screen bg-[#f2f6f5] text-[#061523] font-sans pb-14 print:bg-white print:pb-0">
+      {/* 1. CLEAN TOP HEADER BAR (Matches Approved Mobile Design) */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 print:border-b-0">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <Link href="/academy" className="flex items-center gap-2.5 min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/lips-sports-academy-logo.png"
+              alt="LIPS Sports Academy"
+              className="w-9 h-9 object-contain shrink-0"
+            />
+            <div className="leading-tight truncate">
+              <div className="text-sm sm:text-base font-black tracking-tight text-[#061523]">
+                LIPS <span className="font-extrabold">Sports Academy</span>
+              </div>
+              <div className="text-[11px] font-medium text-slate-500 truncate">
+                {athlete.institution_name}
+              </div>
             </div>
-            <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-black tracking-tight text-slate-900">{playerInfo.name}</h1>
-                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold border border-slate-200">
-                  #{playerInfo.jersey}
-                </span>
-                {playerInfo.grade_class && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
-                    {playerInfo.grade_class}
+          </Link>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 print:hidden">
+            <Link
+              href="/athletes"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              All Athletes
+            </Link>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              aria-label="Print passport"
+              title="Print Report"
+              className="p-2 rounded-xl text-slate-600 hover:text-[#061523] hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <Printer className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+              className="p-2 rounded-xl text-[#061523] hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Slide-Down Quick Nav Drawer */}
+        {menuOpen && (
+          <div className="border-t border-slate-200 bg-white px-4 py-3 shadow-lg print:hidden">
+            <div className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center gap-2 text-sm font-bold text-slate-800">
+              <Link
+                href="/academy"
+                onClick={() => setMenuOpen(false)}
+                className="px-3 py-2 rounded-xl hover:bg-slate-100"
+              >
+                Academy Home
+              </Link>
+              <Link
+                href="/academy#facilities"
+                onClick={() => setMenuOpen(false)}
+                className="px-3 py-2 rounded-xl hover:bg-slate-100"
+              >
+                World-Class Facilities
+              </Link>
+              <Link
+                href="/athletes"
+                onClick={() => setMenuOpen(false)}
+                className="px-3 py-2 rounded-xl text-[#05b292] hover:bg-emerald-50"
+              >
+                Discover Athletes
+              </Link>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* MAIN PASSPORT CONTAINER */}
+      <main className="max-w-3xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 space-y-4 sm:space-y-5">
+        {/* 2. HERO ATHLETE PASSPORT BANNER + OVERLAPPING 4-COL CARD + SHARE CTA */}
+        <section className="relative">
+          {/* Dark Navy-to-Emerald Cutout Hero Card */}
+          <div className="relative rounded-[26px] overflow-hidden bg-gradient-to-br from-[#031926] via-[#052330] to-[#07373c] shadow-[0_18px_40px_-16px_rgba(6,21,35,0.35)]">
+            {/* Vibrant Emerald Radial Glow Behind Player Cutout */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-6 right-0 w-56 h-56 sm:w-72 sm:h-72 rounded-full bg-[#05b292]/35 blur-3xl"
+            />
+            {/* Subtle Diagonal Teal Light Beam Matching Approved Mockup */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-35"
+              style={{
+                background:
+                  "linear-gradient(155deg, transparent 48%, rgba(5,178,146,0.32) 68%, transparent 86%)",
+              }}
+            />
+
+            {/* Top Split: Left Identity + Right Cutout Portrait */}
+            <div className="relative z-10 grid grid-cols-12 items-end px-4 sm:px-7 pt-5 sm:pt-7 pb-14 sm:pb-16 gap-2 sm:gap-4">
+              {/* Left Column: Identity */}
+              <div className="col-span-7 sm:col-span-7 pb-2 space-y-2.5 sm:space-y-3">
+                {/* Eyebrow Pill */}
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/12">
+                  <span className="w-2 h-2 rounded-full bg-[#10b981]" />
+                  <span className="text-[11px] sm:text-xs font-bold text-white tracking-wide">
+                    Athlete Passport
                   </span>
+                </div>
+
+                {/* Player Name & Academy */}
+                <div>
+                  <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white leading-[1.06] break-words">
+                    {athlete.name}
+                  </h1>
+                  <p className="text-xs sm:text-sm font-medium text-slate-300 mt-1">
+                    {athlete.academy_label}
+                  </p>
+                  {/* Signature Teal Accent Bar */}
+                  <div className="w-7 h-1 rounded-full bg-[#10b981] mt-2.5" />
+                </div>
+
+                {/* Sport / Position / Age Category Pills */}
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#05b292]/15 border border-[#10b981]/60 text-[11px] sm:text-xs font-semibold text-white">
+                    <SportBadgeIcon sportKey={athlete.sport_key} className="w-3.5 h-3.5 text-[#10b981]" />
+                    <span>{athlete.sport_label}</span>
+                  </span>
+
+                  {athlete.position && (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white/5 border border-white/20 text-[11px] sm:text-xs font-semibold text-slate-100">
+                      {athlete.position}
+                    </span>
+                  )}
+
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/5 border border-white/20 text-[11px] sm:text-xs font-semibold text-slate-100">
+                    <Users className="w-3 h-3 text-[#10b981]" />
+                    <span>{athlete.age_category}</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Right Column: Bright Unobstructed Athlete Cutout Standing Above Floating Card */}
+              <div className="col-span-5 sm:col-span-5 flex items-end justify-end -mb-14 sm:-mb-16">
+                {athlete.photo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={athlete.photo_url}
+                    alt={athlete.name}
+                    className="w-full max-w-[165px] sm:max-w-[225px] h-[195px] sm:h-[255px] object-contain object-bottom drop-shadow-[0_14px_24px_rgba(0,0,0,0.45)] select-none"
+                  />
+                ) : (
+                  <div className="w-28 h-36 sm:w-40 sm:h-48 mb-14 sm:mb-16 rounded-2xl bg-[#0a2b38]/80 border border-white/15 flex items-center justify-center text-4xl sm:text-5xl font-black text-[#05bfa5]">
+                    {athlete.name?.charAt(0) || "A"}
+                  </div>
                 )}
               </div>
-              <p className="text-sm font-semibold text-slate-500 mt-1 flex items-center gap-2">
-                <span>{playerInfo.position}</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
-                <span>{playerInfo.institution_name}</span>
-              </p>
             </div>
           </div>
 
-          {/* Controls: Edit, Share, Print */}
-          <div className="flex items-center gap-3 self-end md:self-auto">
+          {/* Overlapping Floating White 4-Column Bio Card with Teal Icons */}
+          <div className="relative z-20 -mt-11 sm:-mt-12 mx-3 sm:mx-6 rounded-2xl bg-white text-[#061523] shadow-[0_14px_34px_-10px_rgba(6,21,35,0.16)] border border-slate-100 grid grid-cols-4 divide-x divide-slate-200/80 py-3.5 sm:py-4">
+            {/* Age */}
+            <div className="px-1.5 sm:px-4 text-center flex flex-col items-center">
+              <User className="w-4 h-4 sm:w-5 sm:h-5 text-[#059669] stroke-[2] mb-1.5" />
+              <div className="text-sm sm:text-xl font-black tracking-tight tabular-nums leading-tight">
+                {athlete.age_years !== null ? `${athlete.age_years} yrs` : "—"}
+              </div>
+              <div className="text-[10px] sm:text-xs font-medium text-slate-500 mt-0.5 truncate max-w-full">
+                Age ({athlete.age_category})
+              </div>
+            </div>
+
+            {/* Height */}
+            <div className="px-1.5 sm:px-4 text-center flex flex-col items-center">
+              <Ruler className="w-4 h-4 sm:w-5 sm:h-5 text-[#059669] stroke-[2] mb-1.5" />
+              <div className="text-sm sm:text-xl font-black tracking-tight tabular-nums leading-tight">
+                {physical.height_cm !== null ? `${physical.height_cm} cm` : "—"}
+              </div>
+              <div
+                className={`text-[10px] sm:text-xs mt-0.5 truncate max-w-full ${
+                  hasHeightDelta && physical.height_delta_cm > 0
+                    ? "text-[#059669] font-semibold"
+                    : "text-slate-500 font-medium"
+                }`}
+              >
+                {hasHeightDelta
+                  ? `${physical.height_delta_cm > 0 ? "+" : ""}${physical.height_delta_cm} cm`
+                  : "Height"}
+              </div>
+            </div>
+
+            {/* Weight */}
+            <div className="px-1.5 sm:px-4 text-center flex flex-col items-center">
+              <Scale className="w-4 h-4 sm:w-5 sm:h-5 text-[#059669] stroke-[2] mb-1.5" />
+              <div className="text-sm sm:text-xl font-black tracking-tight tabular-nums leading-tight">
+                {physical.weight_kg !== null ? `${physical.weight_kg} kg` : "—"}
+              </div>
+              <div className="text-[10px] sm:text-xs font-medium text-slate-500 mt-0.5">
+                Weight
+              </div>
+            </div>
+
+            {/* BMI */}
+            <div className="px-1.5 sm:px-4 text-center flex flex-col items-center">
+              <Heart className="w-4 h-4 sm:w-5 sm:h-5 text-[#059669] stroke-[2] mb-1.5" />
+              <div className="text-sm sm:text-xl font-black tracking-tight tabular-nums leading-tight">
+                {physical.bmi !== null ? physical.bmi : "—"}
+              </div>
+              <div className="text-[10px] sm:text-xs font-medium text-slate-500 mt-0.5">
+                BMI
+              </div>
+            </div>
+          </div>
+
+          {/* Full-Width Pill "Share Passport" Button */}
+          <div className="mt-4 px-3 sm:px-6 print:hidden">
             <button
-              onClick={() => window.print()}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors flex items-center gap-2"
+              type="button"
+              onClick={handleShare}
+              className="w-full inline-flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-full bg-[#0d3740] hover:bg-[#092930] active:scale-[0.99] text-white text-sm font-bold shadow-[0_10px_24px_-10px_rgba(13,55,64,0.55)] transition-all cursor-pointer"
             >
-              <Printer className="w-4 h-4 text-slate-500" />
-              Print
-            </button>
-            <button
-              onClick={() => {
-                if (navigator.share) {
-                  navigator.share({ title: playerInfo.name, url: window.location.href });
-                } else {
-                  navigator.clipboard.writeText(window.location.href);
-                  alert("Profile link copied to clipboard!");
-                }
-              }}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors flex items-center gap-2"
-            >
-              <Share2 className="w-4 h-4 text-slate-500" />
-              Share
+              {copied ? (
+                <>
+                  <Check className="w-4 h-4 text-[#10b981]" />
+                  <span>Passport Link Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-4 h-4 text-slate-200" />
+                  <span>Share Passport</span>
+                </>
+              )}
             </button>
           </div>
-        </div>
+        </section>
 
-        {/* Attendance Dashboard Component */}
-        <AttendanceDashboard attendanceData={attendanceData} />
-
-        {/* 2. TOP GRID (3 COLUMNS: Desktop 1280px max = 3 cols, Tablet 768px = 2 cols, Mobile = 1 col) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          
-          {/* Card 1: Overview Stats */}
-          <div className="bg-white border border-[#e5e7eb] rounded-2xl p-6 shadow-[0_4px_6px_rgba(0,0,0,0.05)] flex flex-col justify-between">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <CalendarDays className="w-4 h-4 text-emerald-600" /> Overview Stats
-              </h3>
-              <span className="text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Active
-              </span>
-            </div>
-            
-            <div className="space-y-4 py-3">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">Sessions Attended</span>
-                <span className="font-bold text-slate-900">{playerInfo.attendance}</span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">Attendance Percentage</span>
-                <span className="font-bold text-emerald-600">{playerInfo.attendancePercent}%</span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">Global Technical Score</span>
-                <span className="font-bold text-slate-900">{playerInfo.avgTechScore}%</span>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 text-xs text-slate-400">
-              Updated via Supabase Data Engine
-            </div>
-          </div>
-
-          {/* Card 2: Physical Profile & Tests (Real Data from Supabase) */}
-          <div className="bg-white border border-[#e5e7eb] rounded-2xl p-6 shadow-[0_4px_6px_rgba(0,0,0,0.05)] flex flex-col justify-between">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-blue-600" /> Physical Measurements
-              </h3>
-              <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                Recorded Data
-              </span>
-            </div>
-
-            <div className="space-y-3 py-3">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">Height</span>
-                <span className="font-bold text-slate-900">
-                  {physicalMetrics.height_cm !== null ? `${physicalMetrics.height_cm} cm` : "Not recorded"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">Weight</span>
-                <span className="font-bold text-slate-900">
-                  {physicalMetrics.weight_kg !== null ? `${physicalMetrics.weight_kg} kg` : "Not recorded"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-medium">BMI</span>
-                <span className="font-bold text-slate-900">
-                  {physicalMetrics.bmi !== null ? `${physicalMetrics.bmi} kg/m²` : "Not recorded"}
-                </span>
-              </div>
-              {physicalMetrics.sprint_20m !== null && (
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500 font-medium">20m Sprint Speed</span>
-                  <span className="font-bold text-slate-900">{physicalMetrics.sprint_20m}s</span>
+        {/* 3. PERFORMANCE OVERVIEW CARD (Radar + Top Strengths + Growth Focus) */}
+        {performance.has_ratings && (
+          <section className="rounded-[22px] bg-white border border-slate-200/80 shadow-[0_8px_28px_-12px_rgba(6,21,35,0.08)] p-4 sm:p-6">
+            {/* Header Row */}
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <h2 className="text-base sm:text-lg font-black tracking-tight text-[#061523]">
+                Performance Overview
+              </h2>
+              {performance.overall_rating !== null && (
+                <div className="inline-flex items-baseline gap-1 px-3 py-1 rounded-xl bg-[#072030] text-white shadow-xs">
+                  <span className="text-base sm:text-lg font-black tabular-nums leading-none">
+                    {performance.overall_rating}
+                  </span>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                    OVR
+                  </span>
                 </div>
               )}
             </div>
 
-            <div className="pt-3 border-t border-slate-100 text-xs text-slate-400">
-              Live Anthropometric & Fitness Record
-            </div>
-          </div>
-
-          {/* Card 3: SVG Radar Chart */}
-          <div className="md:col-span-2 lg:col-span-1">
-            <TechnicalRadarChart radarData={technicalRadarData} />
-          </div>
-        </div>
-
-        {/* 3. INSIGHTS SECTION */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          
-          {/* Strengths */}
-          <div className="bg-white border border-[#e5e7eb] rounded-2xl p-6 shadow-[0_4px_6px_rgba(0,0,0,0.05)] space-y-3">
-            <h3 className="text-sm font-bold text-[#166534] flex items-center gap-2 border-b border-slate-100 pb-3">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Top Strengths
-            </h3>
-            {insights.strengths.length > 0 ? (
-              <ul className="space-y-2.5">
-                {insights.strengths.map((s, i) => (
-                  <li key={i} className="flex items-center justify-between text-xs font-semibold text-slate-700 bg-[#dcfce7]/50 p-2 rounded-lg border border-[#bbf7d0]">
-                    <span>{s.name}</span>
-                    <span className="font-extrabold text-[#166534]">{s.score}%</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No evaluated strengths yet.</p>
-            )}
-          </div>
-
-          {/* Growth Areas */}
-          <div className="bg-white border border-[#e5e7eb] rounded-2xl p-6 shadow-[0_4px_6px_rgba(0,0,0,0.05)] space-y-3">
-            <h3 className="text-sm font-bold text-[#854d0e] flex items-center gap-2 border-b border-slate-100 pb-3">
-              <AlertTriangle className="w-4 h-4 text-amber-600" /> Growth Focus Areas
-            </h3>
-            {insights.weaknesses.length > 0 ? (
-              <ul className="space-y-2.5">
-                {insights.weaknesses.map((w, i) => (
-                  <li key={i} className="flex items-center justify-between text-xs font-semibold text-slate-700 bg-[#fef08a]/40 p-2 rounded-lg border border-[#fde047]">
-                    <span>{w.name}</span>
-                    <span className="font-extrabold text-[#854d0e]">{w.score}%</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No priority growth areas flagged.</p>
-            )}
-          </div>
-
-          {/* Summary Stats Badges */}
-          <div className="bg-white border border-[#e5e7eb] rounded-2xl p-6 shadow-[0_4px_6px_rgba(0,0,0,0.05)] space-y-3 flex flex-col justify-between">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
-              <Trophy className="w-4 h-4 text-emerald-600" /> Evaluation Summary
-            </h3>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="p-3 rounded-xl bg-[#dcfce7] text-[#166534] border border-[#bbf7d0] text-center">
-                <p className="text-xl font-black">{insights.summary.strong}</p>
-                <p className="text-[10px] font-bold uppercase mt-1">Strong</p>
+            {/* 2-Column Split (Kept side-by-side on mobile just like approved mockup) */}
+            <div className="grid grid-cols-12 gap-3 sm:gap-6 items-center">
+              {/* Left: Hexagonal 6-Pillar Radar */}
+              <div className="col-span-6 sm:col-span-6 pr-1 sm:pr-4 border-r border-slate-100">
+                <SixPillarRadar pillars={performance.pillars} />
               </div>
-              <div className="p-3 rounded-xl bg-[#f3f4f6] text-[#374151] border border-[#e5e7eb] text-center">
-                <p className="text-xl font-black">{insights.summary.dev}</p>
-                <p className="text-[10px] font-bold uppercase mt-1">Dev</p>
-              </div>
-              <div className="p-3 rounded-xl bg-[#fef08a] text-[#854d0e] border border-[#fde047] text-center">
-                <p className="text-xl font-black">{insights.summary.practice}</p>
-                <p className="text-[10px] font-bold uppercase mt-1">Practice</p>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        {/* 4. BOTTOM GRID (3 CARDS / SKILL CATEGORIES) */}
-        <div className="space-y-6">
-          <h2 className="text-lg font-black text-slate-900 tracking-tight">
-            Categorized Skill Metrics & Badges
-          </h2>
+              {/* Right: Top Strengths & Growth Focus */}
+              <div className="col-span-6 sm:col-span-6 pl-1 sm:pl-2 space-y-4 sm:space-y-5">
+                {/* Top Strengths */}
+                <div className="space-y-1.5 sm:space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[#047857]">
+                    <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#05b292] shrink-0" />
+                    <span>Top Strengths</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {performance.top_strengths.map((item) => (
+                      <div
+                        key={item.code}
+                        className="flex items-center justify-between text-xs sm:text-sm"
+                      >
+                        <span className="font-medium text-slate-700 truncate pr-2">
+                          {item.name}
+                        </span>
+                        <span className="font-black text-[#061523] tabular-nums">
+                          {item.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-          <div className="space-y-8">
-            {skillCategories.map((category, cIdx) => (
-              <div key={cIdx} className="space-y-4">
-                <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 pb-2">
-                  {category.title}
-                </h3>
-                
-                {/* Auto-wrapping Responsive Grid of Skill Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  {category.skills.map((skill, sIdx) => (
-                    <SkillCard
-                      key={sIdx}
-                      name={skill.name}
-                      score={skill.score}
-                      icon={getSkillIconComponent(skill.name)}
-                    />
-                  ))}
+                {/* Growth Focus */}
+                <div className="space-y-1.5 sm:space-y-2 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[#b45309]">
+                    <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
+                    <span>Growth Focus</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {performance.growth_focus.map((item) => (
+                      <div
+                        key={item.code}
+                        className="flex items-center justify-between text-xs sm:text-sm"
+                      >
+                        <span className="font-medium text-slate-700 truncate pr-2">
+                          {item.name}
+                        </span>
+                        <span className="font-black text-[#061523] tabular-nums">
+                          {item.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
+            </div>
+          </section>
+        )}
 
-      </div>
+        {/* 4. ATHLETIC RATINGS & TECHNICAL RATINGS (Side-by-Side 2-Col Cards) */}
+        {(performance.athletic_ratings.length > 0 ||
+          performance.technical_ratings.length > 0) && (
+          <section className="grid grid-cols-2 gap-3 sm:gap-5">
+            {/* Athletic Ratings */}
+            {performance.athletic_ratings.length > 0 && (
+              <div className="rounded-[20px] bg-white border border-slate-200/80 shadow-[0_8px_24px_-12px_rgba(6,21,35,0.08)] p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-4 h-4 sm:w-5 sm:h-5 text-[#05b292] shrink-0" />
+                  <h3 className="text-xs sm:text-base font-black tracking-tight text-[#061523]">
+                    Athletic Ratings
+                  </h3>
+                </div>
+
+                <div className="space-y-2.5 sm:space-y-3">
+                  {performance.athletic_ratings.map((item) => {
+                    const pct = Math.min(100, Math.max(0, Math.round(item.score * 10)));
+                    return (
+                      <div
+                        key={item.key}
+                        className="grid grid-cols-12 items-center gap-1.5 sm:gap-2.5"
+                      >
+                        <span className="col-span-5 text-[11px] sm:text-xs font-semibold text-slate-700 truncate">
+                          {item.name}
+                        </span>
+                        <div className="col-span-4 h-1.5 sm:h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#05b292] to-[#10b981]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="col-span-3 text-right text-[10.5px] sm:text-xs font-extrabold text-[#061523] tabular-nums whitespace-nowrap">
+                          {Number(item.score).toFixed(1)}
+                          <span className="text-slate-400 font-medium">/10</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Technical Ratings */}
+            {performance.technical_ratings.length > 0 && (
+              <div className="rounded-[20px] bg-white border border-slate-200/80 shadow-[0_8px_24px_-12px_rgba(6,21,35,0.08)] p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+                <div className="flex items-center gap-2">
+                  <SportBadgeIcon
+                    sportKey={athlete.sport_key}
+                    className="w-4 h-4 sm:w-5 sm:h-5 text-[#05b292] shrink-0"
+                  />
+                  <h3 className="text-xs sm:text-base font-black tracking-tight text-[#061523]">
+                    Technical Ratings
+                  </h3>
+                </div>
+
+                <div className="space-y-2.5 sm:space-y-3">
+                  {performance.technical_ratings.map((item) => {
+                    const pct = Math.min(100, Math.max(0, Math.round(item.score * 10)));
+                    return (
+                      <div
+                        key={item.key}
+                        className="grid grid-cols-12 items-center gap-1.5 sm:gap-2.5"
+                      >
+                        <span className="col-span-5 text-[11px] sm:text-xs font-semibold text-slate-700 truncate">
+                          {item.name}
+                        </span>
+                        <div className="col-span-4 h-1.5 sm:h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#05b292] to-[#10b981]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="col-span-3 text-right text-[10.5px] sm:text-xs font-extrabold text-[#061523] tabular-nums whitespace-nowrap">
+                          {Number(item.score).toFixed(1)}
+                          <span className="text-slate-400 font-medium">/10</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 5. FITNESS BENCHMARKS STRIP (Only Rendered When Recorded) */}
+        {benchmarks && benchmarks.length > 0 && (
+          <section className="rounded-[20px] bg-[#e9f6f2] border border-[#cdece3] px-4 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5 pr-4 sm:border-r sm:border-[#b7e2d5]">
+                <div className="w-9 h-9 rounded-full bg-white/80 border border-[#b7e2d5] flex items-center justify-center text-[#059669] shrink-0">
+                  <Timer className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <div className="leading-tight">
+                  <div className="text-xs sm:text-sm font-black text-[#061523]">
+                    Fitness
+                  </div>
+                  <div className="text-xs sm:text-sm font-black text-[#061523]">
+                    Benchmarks
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-around gap-3 sm:gap-6">
+                {benchmarks.map((b) => (
+                  <div key={b.key} className="flex items-center gap-2.5">
+                    <Dumbbell className="w-4 h-4 text-[#05b292] shrink-0" />
+                    <div className="leading-tight">
+                      <div className="text-[11px] font-semibold text-slate-600">
+                        {b.label}
+                      </div>
+                      <div className="text-sm sm:text-base font-black text-[#061523] tabular-nums">
+                        {b.value}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
     </div>
   );
 }

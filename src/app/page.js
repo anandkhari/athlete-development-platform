@@ -29,26 +29,16 @@ function SaasBrandMark({ size = "md" }) {
   const isSm = size === "sm";
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
-      {/* Dual diagonal blue forward bars with bottom-left notch */}
-      <svg
-        width={isSm ? "24" : "34"}
-        height={isSm ? "22" : "30"}
-        viewBox="0 0 36 32"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0"
-      >
-        {/* Left diagonal bar with bottom-left foot */}
-        <path
-          d="M2 27.5H7.5L18.5 3H12.5L4.5 21H2V27.5Z"
-          fill="#1152d4"
-        />
-        {/* Right parallel diagonal bar */}
-        <path
-          d="M14.5 27.5H20.5L31.5 3H25.5L14.5 27.5Z"
-          fill="#1d63eb"
-        />
-      </svg>
+      {/* Official LIPS Sports Academy Emblem */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/lips-sports-academy-logo.png"
+        alt="LIPS Sports Academy"
+        className={cn(
+          "object-contain shrink-0",
+          isSm ? "h-8 w-8" : "h-11 w-11"
+        )}
+      />
       <div className="leading-none">
         <div
           className={cn(
@@ -64,7 +54,7 @@ function SaasBrandMark({ size = "md" }) {
             isSm ? "text-[8.5px] -mt-0.5" : "text-[11.5px] -mt-0.5"
           )}
         >
-          Sports Tracker
+          Sports Academy
         </div>
       </div>
     </div>

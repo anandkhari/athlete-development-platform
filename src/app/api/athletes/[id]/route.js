@@ -1,0 +1,293 @@
+import { NextResponse } from "next/server";
+import { getAdminSupabase } from "@/lib/server/authContext";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function computeAge(dob) {
+  if (!dob) return null;
+  const birth = new Date(dob);
+  if (Number.isNaN(birth.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+    age--;
+  }
+  return age >= 0 && age < 100 ? age : null;
+}
+
+function deriveAgeCategory(gradeClass, dob) {
+  const age = computeAge(dob);
+  if (age !== null) {
+    if (age <= 10) return "U10";
+    if (age <= 12) return "U12";
+    if (age <= 14) return "U14";
+    return "U16";
+  }
+  if (gradeClass) {
+    const num = parseInt(String(gradeClass).replace(/\D/g, ""), 10);
+    if (!Number.isNaN(num)) {
+      if (num <= 4) return "U10";
+      if (num <= 6) return "U12";
+      if (num <= 8) return "U14";
+      return "U16";
+    }
+  }
+  return "U14";
+}
+
+function normalizeSportLabel(raw) {
+  const lower = String(raw || "football").trim().toLowerCase().replace(/[\s-]/g, "");
+  if (lower.includes("kho")) return { key: "khokho", label: "Kho Kho" };
+  if (lower.includes("swim")) return { key: "swimming", label: "Swimming" };
+  if (lower.includes("badminton")) return { key: "badminton", label: "Badminton" };
+  return { key: "football", label: "Football" };
+}
+
+function formatPositionLabel(rawPos) {
+  if (!rawPos) return null;
+  const upper = String(rawPos).trim().toUpperCase();
+  if (upper === "MF" || upper === "MID") return "Midfielder";
+  if (upper === "DF" || upper === "DEF") return "Defender";
+  if (upper === "FW" || upper === "ST") return "Forward";
+  if (upper === "GK") return "Goalkeeper";
+  return String(rawPos).trim();
+}
+
+function toNum(v) {
+  return v !== null && v !== undefined && v !== "" && !Number.isNaN(Number(v))
+    ? Number(v)
+    : null;
+}
+
+export async function GET(_request, { params }) {
+  try {
+    const resolvedParams = await params;
+    const playerId = resolvedParams?.id;
+
+    if (!playerId || !UUID_REGEX.test(playerId)) {
+      return NextResponse.json({ error: "Invalid athlete ID." }, { status: 400 });
+    }
+
+    const supabase = getAdminSupabase();
+
+    // Fetch strictly public-safe athlete profile fields + assessment results + physical benchmarks
+    const [
+      { data: player, error: playerErr },
+      { data: assessRows, error: assessErr },
+      { data: physTests },
+    ] = await Promise.all([
+      supabase
+        .from("players")
+        .select(
+          "id, name, jersey_number, position, date_of_birth, photo_url, gender, grade_class, primary_sport, tags, status, institutions(name)"
+        )
+        .eq("id", playerId)
+        .maybeSingle(),
+      supabase
+        .from("assessment_results")
+        .select(
+          "metric_value, recorded_at, assessment_parameters!inner(code, name, category, unit, sport)"
+        )
+        .eq("player_id", playerId)
+        .order("recorded_at", { ascending: false }),
+      supabase
+        .from("physical_tests_monthly")
+        .select(
+          "test_date, sprint_20m, agility_t_test, endurance_level, endurance_distance, strength_pushups, strength_core_hold"
+        )
+        .eq("player_id", playerId)
+        .order("test_date", { ascending: false })
+        .limit(1),
+    ]);
+
+    if (playerErr) {
+      return NextResponse.json({ error: playerErr.message }, { status: 500 });
+    }
+    if (!player) {
+      return NextResponse.json({ error: "Athlete not found." }, { status: 404 });
+    }
+    if (assessErr) {
+      console.error("Assessment fetch warning:", assessErr.message);
+    }
+
+    // Group assessment results by parameter code (already sorted newest -> oldest)
+    const latestByCode = {};
+    const historyByCode = {};
+    (assessRows || []).forEach((row) => {
+      const code = row.assessment_parameters?.code;
+      const val = toNum(row.metric_value);
+      if (!code || val === null) return;
+
+      if (latestByCode[code] === undefined) {
+        latestByCode[code] = val;
+      }
+      if (!historyByCode[code]) {
+        historyByCode[code] = [];
+      }
+      historyByCode[code].push({
+        value: val,
+        recorded_at: row.recorded_at,
+      });
+    });
+
+    // Anthropometrics (Height + growth delta, Weight, BMI)
+    const heightCm = latestByCode.height_cm ?? null;
+    let heightDeltaCm = null;
+    if (historyByCode.height_cm && historyByCode.height_cm.length >= 2) {
+      const newest = historyByCode.height_cm[0].value;
+      const oldest = historyByCode.height_cm[historyByCode.height_cm.length - 1].value;
+      const diff = Number((newest - oldest).toFixed(1));
+      if (diff !== 0) {
+        heightDeltaCm = diff;
+      }
+    }
+
+    const weightKg = latestByCode.weight_kg ?? null;
+    let bmi = latestByCode.bmi ?? null;
+    if (bmi === null && heightCm && weightKg && heightCm > 0) {
+      const hMeters = heightCm / 100;
+      bmi = Number((weightKg / (hMeters * hMeters)).toFixed(1));
+    } else if (bmi !== null) {
+      bmi = Number(bmi.toFixed(1));
+    }
+
+    // 9 Core Ratings (1-10 scale)
+    const speed = latestByCode.speed ?? null;
+    const acceleration = latestByCode.acceleration ?? null;
+    const stamina = latestByCode.stamina ?? null;
+    const strength = latestByCode.strength ?? null;
+    const dribbling = latestByCode.dribbling ?? null;
+    const ballControl = latestByCode.ball_control ?? null;
+    const passing = latestByCode.passing ?? null;
+    const shoot = latestByCode.shoot ?? null;
+    const tackle = latestByCode.tackle ?? null;
+
+    const avgPair = (a, b) => {
+      if (a !== null && b !== null) return Math.round(((a + b) / 2) * 10);
+      if (a !== null) return Math.round(a * 10);
+      if (b !== null) return Math.round(b * 10);
+      return null;
+    };
+
+    const pac = avgPair(speed, acceleration);
+    const sho = shoot !== null ? Math.round(shoot * 10) : null;
+    const pas = passing !== null ? Math.round(passing * 10) : null;
+    const dri = avgPair(dribbling, ballControl);
+    const def = tackle !== null ? Math.round(tackle * 10) : null;
+    const phy = avgPair(stamina, strength);
+
+    const pillars = [
+      { code: "PAC", name: "Pace", value: pac },
+      { code: "SHO", name: "Shooting", value: sho },
+      { code: "PAS", name: "Passing", value: pas },
+      { code: "DRI", name: "Dribbling", value: dri },
+      { code: "DEF", name: "Defending", value: def },
+      { code: "PHY", name: "Physical", value: phy },
+    ];
+
+    const validPillars = pillars.filter((p) => p.value !== null);
+    const overallRating =
+      validPillars.length > 0
+        ? Math.round(
+            validPillars.reduce((sum, p) => sum + p.value, 0) / validPillars.length
+          )
+        : null;
+
+    // Top 3 Strengths & 3 Growth Focus areas (from pillars so they match the radar chart)
+    const sortedPillars = [...validPillars].sort((a, b) => b.value - a.value);
+    const topStrengths = sortedPillars.slice(0, 3);
+    const growthFocus =
+      sortedPillars.length > 3
+        ? [...sortedPillars.slice(-3)].sort((a, b) => a.value - b.value)
+        : [...sortedPillars].reverse();
+
+    // Detailed Athletic & Technical Ratings (1-10 scale)
+    const athleticRatings = [
+      { key: "speed", name: "Speed", score: speed },
+      { key: "acceleration", name: "Acceleration", score: acceleration },
+      { key: "stamina", name: "Stamina", score: stamina },
+      { key: "strength", name: "Strength", score: strength },
+    ].filter((r) => r.score !== null);
+
+    const technicalRatings = [
+      { key: "dribbling", name: "Dribbling", score: dribbling },
+      { key: "ball_control", name: "Ball Control", score: ballControl },
+      { key: "passing", name: "Passing", score: passing },
+      { key: "shoot", name: "Shooting", score: shoot },
+      { key: "tackle", name: "Tackling", score: tackle },
+    ].filter((r) => r.score !== null);
+
+    // Fitness Benchmarks (only non-null recorded values)
+    const latestPhys = physTests?.[0] || {};
+    const pushups = latestByCode.strength_pushups ?? toNum(latestPhys.strength_pushups);
+    const coreHold = latestByCode.strength_core_hold ?? toNum(latestPhys.strength_core_hold);
+    const sprint20m = latestByCode.sprint_20m ?? toNum(latestPhys.sprint_20m);
+    const agilityTTest = latestByCode.agility_t_test ?? toNum(latestPhys.agility_t_test);
+    const enduranceDist =
+      latestByCode.endurance_distance ?? toNum(latestPhys.endurance_distance);
+
+    const fitnessBenchmarks = [
+      pushups !== null
+        ? { key: "pushups", label: "Push-ups", value: `${Math.round(pushups)} reps` }
+        : null,
+      coreHold !== null
+        ? { key: "core_hold", label: "Core Hold", value: `${Math.round(coreHold)} sec` }
+        : null,
+      sprint20m !== null
+        ? { key: "sprint_20m", label: "20m Sprint", value: `${sprint20m} sec` }
+        : null,
+      agilityTTest !== null
+        ? { key: "agility_t_test", label: "Agility T-Test", value: `${agilityTTest} sec` }
+        : null,
+      enduranceDist !== null
+        ? { key: "endurance_distance", label: "Endurance", value: `${Math.round(enduranceDist)} m` }
+        : null,
+    ].filter(Boolean);
+
+    const sportInfo = normalizeSportLabel(player.primary_sport);
+    const ageYears = computeAge(player.date_of_birth);
+    const ageCategory = deriveAgeCategory(player.grade_class, player.date_of_birth);
+
+    return NextResponse.json({
+      athlete: {
+        id: player.id,
+        name: player.name,
+        institution_name: player.institutions?.name || "Little India Public School",
+        academy_label: "LIPS Sports Academy",
+        sport_key: sportInfo.key,
+        sport_label: sportInfo.label,
+        position: formatPositionLabel(player.position),
+        jersey_number: player.jersey_number || null,
+        grade_class: player.grade_class || null,
+        age_years: ageYears,
+        age_category: ageCategory,
+        photo_url: player.photo_url || null,
+        overall_rating: overallRating,
+      },
+      physical: {
+        height_cm: heightCm,
+        height_delta_cm: heightDeltaCm,
+        weight_kg: weightKg,
+        bmi,
+      },
+      performance: {
+        has_ratings: validPillars.length > 0,
+        overall_rating: overallRating,
+        pillars,
+        top_strengths: topStrengths,
+        growth_focus: growthFocus,
+        athletic_ratings: athleticRatings,
+        technical_ratings: technicalRatings,
+      },
+      fitness_benchmarks: fitnessBenchmarks,
+    });
+  } catch (err) {
+    console.error("GET /api/athletes/[id] error:", err);
+    return NextResponse.json(
+      { error: "Failed to load athlete passport." },
+      { status: 500 }
+    );
+  }
+}

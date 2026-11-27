@@ -45,6 +45,13 @@ export default function AthleteNavbar() {
           </Link>
 
           <Link
+            href="/academy#facilities"
+            className="transition-colors hover:text-white relative py-1 text-slate-300"
+          >
+            Facilities
+          </Link>
+
+          <Link
             href="/athletes"
             className={cn(
               "transition-colors hover:text-white relative py-1",
@@ -142,6 +149,13 @@ export default function AthleteNavbar() {
             className="block px-3 py-2 rounded-xl text-sm font-bold text-white hover:bg-slate-800"
           >
             Academy Home
+          </Link>
+          <Link
+            href="/academy#facilities"
+            onClick={() => setMobileOpen(false)}
+            className="block px-3 py-2 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800"
+          >
+            Facilities
           </Link>
           <Link
             href="/athletes"
