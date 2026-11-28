@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, ChevronDown, ArrowRight, LogIn, UserPlus } from "lucide-react";
+import { Menu, X, ArrowRight, LogIn, UserPlus } from "lucide-react";
 import { useUser, UserButton } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
 import LipsBrandLogo from "./LipsBrandLogo";
@@ -12,14 +12,6 @@ export default function AthleteNavbar() {
   const pathname = usePathname();
   const { isSignedIn, isLoaded } = useUser();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sportsDropdownOpen, setSportsDropdownOpen] = useState(false);
-
-  const sportsList = [
-    { name: "Football", key: "football", icon: "⚽" },
-    { name: "Swimming", key: "swimming", icon: "🏊" },
-    { name: "Kho Kho", key: "khokho", icon: "🏃" },
-    { name: "Badminton", key: "badminton", icon: "🏸" },
-  ];
 
   return (
     <header className="sticky top-0 z-50 bg-[#04101b]/95 backdrop-blur-md border-b border-slate-800/80 text-white">
@@ -63,38 +55,12 @@ export default function AthleteNavbar() {
             Discover Athletes
           </Link>
 
-          {/* Sports Dropdown */}
-          <div
-            className="relative"
-            onMouseEnter={() => setSportsDropdownOpen(true)}
-            onMouseLeave={() => setSportsDropdownOpen(false)}
+          <Link
+            href="/register"
+            className="px-3.5 py-1.5 rounded-full bg-[#05b292]/15 hover:bg-[#05b292]/25 border border-[#05b292]/40 text-[#05bfa5] text-xs font-extrabold transition-colors"
           >
-            <button
-              type="button"
-              onClick={() => setSportsDropdownOpen(!sportsDropdownOpen)}
-              className="flex items-center gap-1.5 py-1 text-slate-300 hover:text-white transition-colors cursor-pointer"
-            >
-              <span>Sports</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            </button>
-
-            {sportsDropdownOpen && (
-              <div className="absolute top-full left-0 mt-1 w-48 bg-[#071d2b] border border-slate-700 rounded-2xl shadow-2xl p-2 z-50">
-                {sportsList.map((sp) => (
-                  <Link
-                    key={sp.key}
-                    href={`/athletes?sport=${sp.key}`}
-                    onClick={() => setSportsDropdownOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-200 hover:bg-[#0c2a3e] hover:text-[#05b292] transition-colors"
-                  >
-                    <span>{sp.icon}</span>
-                    <span>{sp.name}</span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-
+            Register
+          </Link>
         </nav>
 
         {/* Right CTA Actions: Sign In & Sign Up */}
@@ -164,22 +130,13 @@ export default function AthleteNavbar() {
           >
             Discover Athletes
           </Link>
-          <div className="pt-2 border-t border-slate-800 space-y-1">
-            <span className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Sports
-            </span>
-            {sportsList.map((sp) => (
-              <Link
-                key={sp.key}
-                href={`/athletes?sport=${sp.key}`}
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800"
-              >
-                <span>{sp.icon}</span>
-                <span>{sp.name}</span>
-              </Link>
-            ))}
-          </div>
+          <Link
+            href="/register"
+            onClick={() => setMobileOpen(false)}
+            className="block px-3 py-2 rounded-xl text-sm font-black text-[#061523] bg-[#05b292] text-center"
+          >
+            Register Your Child →
+          </Link>
 
           {/* Auth buttons for Mobile */}
           <div className="pt-3 border-t border-slate-800">

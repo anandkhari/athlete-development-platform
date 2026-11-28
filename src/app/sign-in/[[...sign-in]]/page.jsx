@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { SignIn, useSignIn, useUser } from "@clerk/nextjs";
+import { SignIn, useUser } from "@clerk/nextjs";
+import { useSignIn } from "@clerk/nextjs/legacy";
 import {
   Mail,
   Lock,
@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 
 export default function SignInPage() {
-  const router = useRouter();
   const { isLoaded, signIn, setActive } = useSignIn();
   const { isSignedIn } = useUser();
 
@@ -32,8 +31,13 @@ export default function SignInPage() {
 
   const handleDirectPasswordLogin = async (e) => {
     e.preventDefault();
-    if (!isLoaded) return;
     setError("");
+
+    if (!isLoaded || !signIn) {
+      setError("Authentication service is still initializing. Please wait a second and try again.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -60,12 +64,17 @@ export default function SignInPage() {
 
       if (attempt.status === "complete") {
         await setActive({ session: attempt.createdSessionId });
-        router.push(json.redirectUrl || "/admin");
+        window.location.assign(json.redirectUrl || "/admin");
       } else {
         throw new Error("Could not complete sign-in session. Please try again.");
       }
     } catch (err) {
-      setError(err.message || "Invalid email or password.");
+      const msg =
+        err?.errors?.[0]?.longMessage ||
+        err?.errors?.[0]?.message ||
+        err?.message ||
+        "Invalid email or password.";
+      setError(msg);
       setLoading(false);
     }
   };
@@ -121,7 +130,7 @@ export default function SignInPage() {
           href="/sign-up"
           className="text-xs font-bold text-[#1152d4] hover:underline"
         >
-          Need an account? Sign Up â†’
+          Need an account? Sign Up →
         </Link>
       </header>
 
@@ -222,7 +231,7 @@ export default function SignInPage() {
           </div>
         ) : (
           <div className="space-y-4 flex flex-col items-center">
-            <SignIn />
+            <SignIn fallbackRedirectUrl="/admin" signUpFallbackRedirectUrl="/admin" />
             <button
               type="button"
               onClick={() => setUseStandardClerkWidget(false)}

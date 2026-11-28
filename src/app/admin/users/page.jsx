@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import {
   UserPlus,
   Users,
@@ -11,7 +10,6 @@ import {
   Check,
   Mail,
   Lock,
-  Building2,
   Loader2,
   Sparkles,
   RefreshCw,
@@ -256,14 +254,14 @@ export default function TeamAccessPage() {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1b74e4]">
             <Shield className="w-4 h-4" />
-            <span>Multi-Institution Access & Accounts</span>
+            <span>Team Access &amp; Authentication</span>
           </div>
           <h1 className="text-2xl font-black tracking-tight text-slate-900">
-            Team & Login Accounts
+            Team &amp; Login Accounts
           </h1>
           <p className="text-xs text-slate-500">
-            Create login accounts for coaches, co-admins, and staff for{" "}
-            <strong className="text-slate-800">{instName}</strong>, or onboard a new school.
+            Create and manage login accounts for coaches, co-admins, and staff at{" "}
+            <strong className="text-slate-800">{instName}</strong>.
           </p>
         </div>
 
@@ -304,14 +302,6 @@ export default function TeamAccessPage() {
             <KeyRound className="w-4 h-4" />
             <span>Change My Password</span>
           </button>
-
-          <Link
-            href="/onboarding"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
-          >
-            <Building2 className="w-4 h-4 text-emerald-400" />
-            <span>+ Register New School / Academy</span>
-          </Link>
         </div>
       </div>
 

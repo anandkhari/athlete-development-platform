@@ -139,12 +139,13 @@ function getPositionLabel(athlete) {
  */
 function getSportIcon(athlete) {
   const sport = (athlete.sport || athlete.primary_sport || "football").toLowerCase();
+  const iconSize = "w-[9.5cqw] h-[9.5cqw]";
 
   if (sport.includes("swim")) {
     return (
       <svg
         viewBox="0 0 24 24"
-        className="w-4 h-4 sm:w-5 sm:h-5 fill-none stroke-[#171206]"
+        className={`${iconSize} fill-none stroke-[#171206]`}
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -162,7 +163,7 @@ function getSportIcon(athlete) {
     return (
       <svg
         viewBox="0 0 24 24"
-        className="w-4 h-4 sm:w-5 sm:h-5 fill-none stroke-[#171206]"
+        className={`${iconSize} fill-none stroke-[#171206]`}
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -180,7 +181,7 @@ function getSportIcon(athlete) {
     return (
       <svg
         viewBox="0 0 24 24"
-        className="w-4 h-4 sm:w-5 sm:h-5 fill-none stroke-[#171206]"
+        className={`${iconSize} fill-none stroke-[#171206]`}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -198,7 +199,7 @@ function getSportIcon(athlete) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]"
+      className={`${iconSize} drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]`}
       aria-label="Football"
     >
       <circle cx="12" cy="12" r="9.5" fill="#fefefe" stroke="#171206" strokeWidth="1.8" />
@@ -243,14 +244,15 @@ export default function AthleteFifaCard({ athlete, className }) {
     <Link
       href={profileUrl}
       className={cn(
-        "group relative block select-none cursor-pointer transition-all duration-300 transform hover:-translate-y-2 hover:scale-[1.02] focus:outline-none",
+        "group relative block select-none cursor-pointer transition-all duration-300 transform hover:-translate-y-1.5 hover:scale-[1.02] active:scale-[0.98] focus:outline-none",
         className
       )}
     >
       {/* Ambient Golden Hover Halo */}
       <div className="absolute -inset-2 rounded-[36px] bg-gradient-to-b from-[#fcd34d]/35 via-[#d97706]/20 to-transparent opacity-0 group-hover:opacity-100 blur-xl transition-opacity duration-500 pointer-events-none" />
 
-      <div className="relative w-full aspect-[360/560] drop-shadow-[0_18px_28px_rgba(0,0,0,0.65)]">
+      {/* Exact 360:520 ratio matching SVG viewBox + CSS Container Query for perfect scaling on every screen */}
+      <div className="relative w-full aspect-[360/520] [container-type:inline-size] drop-shadow-[0_14px_24px_rgba(0,0,0,0.45)]">
         {/* 1. SVG shield */}
         <svg
           viewBox="0 0 360 520"
@@ -336,35 +338,36 @@ export default function AthleteFifaCard({ athlete, className }) {
         >
           {/* UPPER CHAMBER (44%) */}
           <div className="relative h-[44%] w-full overflow-hidden">
-            {/* Rating / position / sport icon: moved down and in from the shoulder curve */}
-            <div className="absolute top-[28%] left-[10%] z-20 flex flex-col items-center w-[24%]">
-              <span className="text-[26px] sm:text-[32px] font-semibold tracking-tighter text-[#171206] leading-[0.92]">
+            {/* Rating / position / sport icon: scales cleanly via cqw on every viewport */}
+            <div className="absolute top-[25%] left-[10%] z-20 flex flex-col items-center w-[24%]">
+              <span className="text-[15.5cqw] font-extrabold tracking-tighter text-[#171206] leading-[0.92] tabular-nums">
                 {rating}
               </span>
 
               {positionBadge && (
-                <span className="text-[10px] sm:text-[12px] font-extrabold tracking-wider text-[#171206] uppercase mt-0.5">
+                <span className="text-[6.2cqw] font-extrabold tracking-wider text-[#171206] uppercase mt-[1.2cqw]">
                   {positionBadge}
                 </span>
               )}
 
-              <div className="w-8 sm:w-10 h-[1.5px] bg-[#6b4c12]/60 my-1" />
+              <div className="w-[14cqw] h-[1.5px] bg-[#6b4c12]/60 my-[2cqw]" />
 
-              <div className="flex items-center justify-center pt-0.5 text-[#171206]">
+              <div className="flex items-center justify-center pt-[0.5cqw] text-[#171206]">
                 {getSportIcon(athlete)}
               </div>
             </div>
 
-            {/* Portrait: pulled in from both edges */}
-            <div className="absolute inset-y-0 right-[10%] left-[28%] z-10 flex items-end justify-center">
+            {/* Portrait: clear, centered, and flush with the chamber divider */}
+            <div className="absolute inset-y-0 right-[9%] left-[30%] z-10 flex items-end justify-center">
               {athlete.photo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={athlete.photo_url}
                   alt={athlete.name}
-                  className="w-full h-[82%] object-cover object-top drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)] group-hover:scale-105 transition-transform duration-300"
+                  className="w-full h-[84%] object-contain object-bottom drop-shadow-[0_6px_12px_rgba(0,0,0,0.4)] group-hover:scale-105 transition-transform duration-300"
                 />
               ) : (
-                <div className="w-full h-[92%] flex items-end justify-center">
+                <div className="w-full h-[90%] flex items-end justify-center">
                   <svg
                     viewBox="0 0 200 220"
                     className="w-[88%] h-[88%] drop-shadow-[0_8px_12px_rgba(0,0,0,0.35)] group-hover:scale-105 transition-transform duration-300"
@@ -395,47 +398,47 @@ export default function AthleteFifaCard({ athlete, className }) {
 
           {/* LOWER CRADLE (56%) */}
           <div className="relative z-20 h-[56%] w-full px-[12%] flex flex-col text-[#171206]">
-            {/* Safe band: only the straight-sided part of the shield (~32% of card height) */}
-            <div className="h-[58%] min-h-0 w-full flex flex-col items-center justify-center">
+            {/* Safe band: strictly inside the straight-sided section of the shield */}
+            <div className="h-[62%] min-h-0 w-full flex flex-col items-center justify-center">
               <div className="text-center w-full">
                 <h3
                   title={athlete.name}
-                  className="text-[12px] sm:text-[14px] font-black tracking-tight text-[#141005] leading-tight truncate px-1"
+                  className="text-[7.4cqw] font-black tracking-tight text-[#141005] leading-tight truncate px-[2cqw]"
                 >
                   {athlete.name}
                 </h3>
-                <div className="w-[84%] mx-auto h-[1px] bg-[#785513]/40 mt-1 mb-1.5" />
+                <div className="w-[82%] mx-auto h-[1px] bg-[#785513]/40 mt-[2cqw] mb-[3cqw]" />
               </div>
 
-              <div className="relative grid grid-cols-2 items-center gap-x-2 sm:gap-x-4 w-full py-0.5">
-                <div className="absolute left-1/2 top-0.5 bottom-0.5 -translate-x-1/2 w-[1px] bg-[#6b4c12]/50" />
+              <div className="relative grid grid-cols-2 items-center gap-x-[4cqw] w-full py-[1cqw]">
+                <div className="absolute left-1/2 top-[1cqw] bottom-[1cqw] -translate-x-1/2 w-[1px] bg-[#6b4c12]/50" />
 
-                <div className="space-y-1 sm:space-y-1.5 pr-1.5 sm:pr-2">
+                <div className="space-y-[2.6cqw] pr-[1.5cqw]">
                   {leftStats.map((st) => (
                     <div
                       key={st.label}
-                      className="flex items-center justify-center gap-1.5 sm:gap-2 leading-none"
+                      className="flex items-center justify-center gap-[2.4cqw] leading-none"
                     >
-                      <span className="text-xs sm:text-[14px] font-black text-[#141005] tabular-nums min-w-[18px] text-right">
+                      <span className="text-[7.2cqw] font-black text-[#141005] tabular-nums min-w-[9cqw] text-right">
                         {st.value}
                       </span>
-                      <span className="text-[9.5px] sm:text-[11px] font-bold text-[#241c08] uppercase tracking-wide min-w-[24px] text-left">
+                      <span className="text-[5.8cqw] font-bold text-[#241c08] uppercase tracking-wide min-w-[12cqw] text-left">
                         {st.label}
                       </span>
                     </div>
                   ))}
                 </div>
 
-                <div className="space-y-1 sm:space-y-1.5 pl-1.5 sm:pl-2">
+                <div className="space-y-[2.6cqw] pl-[1.5cqw]">
                   {rightStats.map((st) => (
                     <div
                       key={st.label}
-                      className="flex items-center justify-center gap-1.5 sm:gap-2 leading-none"
+                      className="flex items-center justify-center gap-[2.4cqw] leading-none"
                     >
-                      <span className="text-xs sm:text-[14px] font-black text-[#141005] tabular-nums min-w-[18px] text-right">
+                      <span className="text-[7.2cqw] font-black text-[#141005] tabular-nums min-w-[9cqw] text-right">
                         {st.value}
                       </span>
-                      <span className="text-[9.5px] sm:text-[11px] font-bold text-[#241c08] uppercase tracking-wide min-w-[24px] text-left">
+                      <span className="text-[5.8cqw] font-bold text-[#241c08] uppercase tracking-wide min-w-[12cqw] text-left">
                         {st.label}
                       </span>
                     </div>

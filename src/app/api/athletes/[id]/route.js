@@ -105,7 +105,7 @@ export async function GET(_request, { params }) {
     if (playerErr) {
       return NextResponse.json({ error: playerErr.message }, { status: 500 });
     }
-    if (!player) {
+    if (!player || player.status !== "active") {
       return NextResponse.json({ error: "Athlete not found." }, { status: 404 });
     }
     if (assessErr) {

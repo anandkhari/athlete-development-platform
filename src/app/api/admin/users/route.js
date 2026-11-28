@@ -52,9 +52,10 @@ export async function GET(request) {
     ]);
 
     // 2. Fetch Clerk users
+    let client = null;
     let clerkUsers = [];
     try {
-      const client = await clerkClient();
+      client = await clerkClient();
       const res = await client.users.getUserList({ limit: 100 });
       clerkUsers = Array.isArray(res) ? res : res?.data || [];
     } catch (_) {
@@ -66,7 +67,9 @@ export async function GET(request) {
     // Map Clerk users strictly belonging to THIS institution (never expose platform super_admins to school admins)
     for (const u of clerkUsers) {
       // Auto-repair any unverified email addresses so Sign-In / Google OAuth never fails with "email is taken"
-      await ensureClerkEmailsVerified(client, u);
+      if (client) {
+        await ensureClerkEmailsVerified(client, u);
+      }
 
       const email = (
         u.emailAddresses?.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress ||

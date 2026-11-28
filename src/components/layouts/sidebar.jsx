@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
   Users,
+  UserPlus,
   UserCheck,
   Receipt,
   Wallet,
@@ -86,6 +87,11 @@ const navItems = [
     name: "Students",
     href: "/admin/players",
     icon: Users,
+  },
+  {
+    name: "Registrations",
+    href: "/admin/registrations",
+    icon: UserPlus,
   },
   {
     name: "Fees",

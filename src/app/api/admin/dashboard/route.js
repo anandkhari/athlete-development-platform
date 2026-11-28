@@ -408,11 +408,11 @@ export async function GET(request) {
 
     const coachList = coaches || [];
 
-    // 12. Fee Tracking & Monthly Collections Data (Live)
+    // 12. Fee Tracking & Monthly Collections Data (Live — aligned with /api/admin/fees/student-fees)
     // Fees are calculated for effectiveFeeMonth (current month if all-time is active)
     const billingPeriod = `${effectiveFeeMonth}-01`;
 
-    const [monthChargesRes, monthPaymentsRes, structuresRes] = await Promise.all([
+    const [monthChargesRes, allReceivedPaymentsRes, structuresRes] = await Promise.all([
       supabase
         .from("student_fee_charges")
         .select("id, player_id, amount, sport, billing_period, status")
@@ -421,10 +421,8 @@ export async function GET(request) {
         .eq("status", "active"),
       supabase
         .from("student_fee_payments")
-        .select("id, player_id, amount, received_on, status")
+        .select("id, player_id, amount, received_on, notes, status")
         .eq("school_id", schoolId)
-        .gte("received_on", startDate)
-        .lte("received_on", endDate)
         .eq("status", "received"),
       supabase
         .from("fee_structures")
@@ -435,8 +433,73 @@ export async function GET(request) {
     ]);
 
     const monthCharges = monthChargesRes.data || [];
-    const monthPayments = monthPaymentsRes.data || [];
+    const allReceivedPayments = allReceivedPaymentsRes.data || [];
     const feeStructures = structuresRes.data || [];
+
+    // Fetch allocations for this month's charges so payments match /admin/fees exactly
+    const chargeIds = monthCharges.map((c) => c.id);
+    let monthAllocations = [];
+    if (chargeIds.length > 0) {
+      const { data: allocData } = await supabase
+        .from("student_fee_payment_allocations")
+        .select("id, payment_id, charge_id, amount")
+        .in("charge_id", chargeIds);
+      monthAllocations = allocData || [];
+    }
+
+    const receivedPaymentMap = new Map();
+    allReceivedPayments.forEach((p) => receivedPaymentMap.set(p.id, p));
+
+    // Attribute payments to this billing period using allocations first, then billing_period in notes
+    const seenPaymentByPlayer = new Map();
+    const studentMonthPaidMap = {};
+    const monthPayments = [];
+    const seenGlobalPaymentIds = new Set();
+
+    const addPlayerPayment = (playerId, paymentId, amount, paymentObj) => {
+      if (!seenPaymentByPlayer.has(playerId)) {
+        seenPaymentByPlayer.set(playerId, new Set());
+      }
+      const pSet = seenPaymentByPlayer.get(playerId);
+      if (pSet.has(paymentId)) return;
+      pSet.add(paymentId);
+      studentMonthPaidMap[playerId] = (studentMonthPaidMap[playerId] || 0) + (Number(amount) || 0);
+      if (!seenGlobalPaymentIds.has(paymentId)) {
+        seenGlobalPaymentIds.add(paymentId);
+        monthPayments.push({
+          ...(paymentObj || {}),
+          id: paymentId,
+          player_id: playerId,
+          amount: Number(amount) || 0,
+        });
+      }
+    };
+
+    const chargeById = new Map();
+    monthCharges.forEach((c) => chargeById.set(c.id, c));
+
+    monthAllocations.forEach((a) => {
+      const p = receivedPaymentMap.get(a.payment_id);
+      const c = chargeById.get(a.charge_id);
+      if (p && c) {
+        addPlayerPayment(c.player_id, p.id, Number(a.amount) || Number(p.amount), p);
+      }
+    });
+
+    allReceivedPayments.forEach((p) => {
+      const notesStr = String(p.notes || "");
+      const matchesBillingPeriod = notesStr.includes(billingPeriod);
+      const hasExplicitOtherPeriod = notesStr.includes("billing_period") && !matchesBillingPeriod;
+      const matchesDateFallback =
+        !hasExplicitOtherPeriod &&
+        p.received_on &&
+        p.received_on >= startDate &&
+        p.received_on <= endDate;
+
+      if (matchesBillingPeriod || (chargeIds.length === 0 && matchesDateFallback)) {
+        addPlayerPayment(p.player_id, p.id, Number(p.amount) || 0, p);
+      }
+    });
 
     const structureRates = {};
     (feeStructures || []).forEach((st) => {
@@ -446,11 +509,6 @@ export async function GET(request) {
     const standardStudents = activeProgrammePlayers.filter((p) => {
       const tags = Array.isArray(p.tags) ? p.tags.map((t) => String(t).toLowerCase()) : [];
       return !tags.some((t) => t.includes("scholarship"));
-    });
-
-    const studentMonthPaidMap = {};
-    monthPayments.forEach((p) => {
-      studentMonthPaidMap[p.player_id] = (studentMonthPaidMap[p.player_id] || 0) + (Number(p.amount) || 0);
     });
 
     const studentMonthChargeMap = {};
@@ -534,26 +592,32 @@ export async function GET(request) {
       }
     });
 
-    // Count paying standard students and paid students per sport
+    // Count paying standard students, paid students, and per-student pending/excess per sport
+    let totalPerStudentPending = 0;
+    let totalPerStudentExcess = 0;
+
     standardStudents.forEach((p) => {
       const sp = playerSportMap.get(p.id) || "football";
+      const charged = studentMonthChargeMap[p.id] || 0;
+      const paid = studentMonthPaidMap[p.id] || 0;
+      const studentPending = charged > 0 ? Math.max(0, charged - paid) : 0;
+      const studentExcess = charged > 0 ? Math.max(0, paid - charged) : 0;
+
+      totalPerStudentPending += studentPending;
+      totalPerStudentExcess += studentExcess;
+
       if (sportFees[sp]) {
         sportFees[sp].payingStudents++;
-        const paid = studentMonthPaidMap[p.id] || 0;
         if (paid > 0) {
           sportFees[sp].paidStudents++;
         }
+        sportFees[sp].stillToCollect += studentPending;
       }
     });
 
-    // Compute projections and totals
+    // Compute projections and realization per sport (without letting overpayments cancel other students' pending dues)
     Object.values(sportFees).forEach((sf) => {
       sf.projectedRevenue = sf.payingStudents * sf.standardFee;
-      // If no individual charges generated for this month yet, use projectedRevenue
-      if (sf.toCollect === 0 && sf.projectedRevenue > 0) {
-        sf.toCollect = sf.projectedRevenue;
-      }
-      sf.stillToCollect = Math.max(0, sf.toCollect - sf.collected);
       sf.realizedPercentage =
         sf.toCollect > 0
           ? Math.min(100, Math.round((sf.collected / sf.toCollect) * 100))
@@ -564,8 +628,8 @@ export async function GET(request) {
 
     const toCollect = Object.values(sportFees).reduce((sum, sf) => sum + sf.toCollect, 0);
     const collected = monthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const stillToCollect = Math.max(0, toCollect - collected);
-    const advanceCredit = Math.max(0, collected - toCollect);
+    const stillToCollect = totalPerStudentPending;
+    const advanceCredit = totalPerStudentExcess;
 
     const realizedPercentage = toCollect > 0
       ? Math.min(100, Math.round((collected / toCollect) * 100))
@@ -626,10 +690,10 @@ export async function GET(request) {
           swimming: activeSportCounts.swimming,
           sample: false,
         },
-        // Card 3: Sessions held this month
+        // Card 3: Sessions held this month (Football has 2 batches: 12 Scholarship + 12 Standard = 24)
         sessionsHeld: {
           total: totalSessionsHeldThisMonth,
-          target: 36, // 12 per sport × 3 sports
+          target: programme === "all" ? 48 : 36,
           bySport: sessionsHeldBySport,
           sample: false,
         },
@@ -682,14 +746,19 @@ export async function GET(request) {
         sample: false,
       },
 
-      // Section 2: Attendance
+      // Section 2: Attendance (Football = 24/mo across Scholarship + Standard batches; Kho Kho & Swimming = 12/mo full squad)
       sectionAttendance: {
         targetPerSport: 12,
         sessionsPerSport: {
           football: {
             held: sessionsHeldBySport.football,
-            target: 12,
-            percentage: Math.min(100, Math.round((sessionsHeldBySport.football / 12) * 100)),
+            target: programme === "all" ? 24 : 12,
+            percentage: Math.min(
+              100,
+              Math.round(
+                (sessionsHeldBySport.football / (programme === "all" ? 24 : 12)) * 100
+              )
+            ),
           },
           khokho: {
             held: sessionsHeldBySport.khokho,

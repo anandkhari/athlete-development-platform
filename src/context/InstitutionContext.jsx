@@ -68,6 +68,12 @@ export function InstitutionProvider({ children }) {
       // If signed in and unassigned to any school, immediately redirect to /onboarding
       if (data.isAuthenticated && data.needsOnboarding && pathname !== "/onboarding") {
         router.replace("/onboarding");
+      } else if (
+        data.isAuthenticated &&
+        data.role === "coach" &&
+        pathname?.startsWith("/admin")
+      ) {
+        router.replace("/coach");
       }
     } catch (_) {
       setState((prev) => ({ ...prev, isLoading: false }));

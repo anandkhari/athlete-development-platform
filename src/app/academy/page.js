@@ -147,12 +147,8 @@ export default function LipsAcademyLandingPage() {
               <source src="/hero.mp4" type="video/mp4" />
             </video>
 
-            {/* Directional cinematic vignette for razor-sharp text legibility */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#04101b]/92 via-[#061523]/72 to-[#061523]/45 z-[2]" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#061523] via-transparent to-[#04101b]/45 z-[2]" />
-
-            {/* Subtle teal ambient glow */}
-            <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-[#05b292]/20 blur-3xl z-[2]" />
+            {/* Uniform dark overlay for text legibility */}
+            <div className="absolute inset-0 bg-black/65 z-[2]" />
 
             {/* Signature Red Geometric Triangle in Top Right */}
             <div

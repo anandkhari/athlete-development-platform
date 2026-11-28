@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
@@ -109,8 +110,8 @@ function AthletesDirectoryContent() {
       <AthleteNavbar />
 
       <main className="flex-1 pb-20">
-        {/* 2. PAGE HERO BANNER */}
-        <section className="relative bg-[#072417] text-white py-14 sm:py-16 overflow-hidden border-b border-emerald-900/60">
+        {/* 2. COMPACT PAGE HERO BANNER */}
+        <section className="relative bg-[#072417] text-white py-8 sm:py-14 overflow-hidden border-b border-emerald-900/60">
           {/* Background image overlay */}
           <div
             className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center opacity-40 mix-blend-luminosity"
@@ -122,7 +123,7 @@ function AthletesDirectoryContent() {
           <div className="pointer-events-none absolute inset-0 -z-5 bg-gradient-to-r from-[#04160c] via-[#072417]/90 to-transparent" />
 
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <div className="max-w-2xl space-y-3">
+            <div className="max-w-2xl space-y-2 sm:space-y-3">
               <div className="inline-flex items-center gap-2">
                 <span className="w-2.5 h-0.5 bg-[#c8e632] rounded-full" />
                 <span className="text-[11px] font-black uppercase tracking-widest text-[#c8e632]">
@@ -130,25 +131,25 @@ function AthletesDirectoryContent() {
                 </span>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white">
+              <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white">
                 Discover Our Athletes
               </h1>
 
-              <p className="text-sm sm:text-base text-emerald-100/90 leading-relaxed font-medium">
-                Meet the young athletes of Little India Public School. Explore their profiles, strengths and sporting journeys across different sports.
+              <p className="text-xs sm:text-base text-emerald-100/90 leading-relaxed font-medium">
+                Tap any athlete card to view their official sporting passport, ratings, and physical profile.
               </p>
             </div>
           </div>
         </section>
 
-        {/* 3. MAIN DIRECTORY LAYOUT: SIDEBAR + GRID */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
-          <div className="flex flex-col lg:flex-row items-start gap-8">
+        {/* 3. MAIN DIRECTORY LAYOUT: DESKTOP SIDEBAR + MOBILE QUICK PILLS + GRID */}
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-5 sm:pt-10">
+          <div className="flex flex-col lg:flex-row items-start gap-6 lg:gap-8">
             
             {/* ============================================================== */}
-            {/* LEFT SIDEBAR: FILTERS */}
+            {/* LEFT SIDEBAR: DESKTOP FILTERS ONLY (Hidden on Mobile!)         */}
             {/* ============================================================== */}
-            <aside className="w-full lg:w-64 xl:w-72 shrink-0 space-y-5">
+            <aside className="hidden lg:block lg:w-64 xl:w-72 shrink-0 space-y-5">
               <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-6">
                 
                 {/* Filters Header */}
@@ -395,70 +396,141 @@ function AthletesDirectoryContent() {
             {/* ============================================================== */}
             <div className="flex-1 w-full space-y-6">
               
-              {/* Top Control Bar: Search + Total Count + Sort + Grid/List View */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-                
-                {/* Search athletes input */}
-                <div className="relative flex-1 max-w-md">
-                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Search athletes by name..."
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/90 rounded-2xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#c8e632]/40 focus:border-[#78a816] shadow-2xs transition-all"
-                  />
-                </div>
-
-                {/* Right controls: Total count + Sort dropdown + View Mode */}
-                <div className="flex items-center justify-between sm:justify-end gap-3">
-                  <span className="text-xs font-bold text-slate-600 shrink-0">
-                    {pagination.total} Athletes
-                  </span>
-
-                  {/* Sort Dropdown */}
-                  <div className="relative">
-                    <select
-                      value={sortOption}
-                      onChange={(e) => setSortOption(e.target.value)}
-                      className="appearance-none bg-white border border-slate-200/90 rounded-2xl pl-3.5 pr-8 py-2 text-xs font-bold text-slate-800 shadow-2xs focus:outline-none cursor-pointer"
-                    >
-                      <option value="rating">Sort by: Overall Rating</option>
-                      <option value="name">Sort by: Name (A–Z)</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              {/* Top Control Bar: Search + Mobile Quick Filter Chips + Sort + Grid/List View */}
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  {/* Search athletes input */}
+                  <div className="relative flex-1 sm:max-w-md">
+                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Search athletes by name..."
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/90 rounded-2xl text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#c8e632]/40 focus:border-[#78a816] shadow-2xs transition-all"
+                    />
                   </div>
 
-                  {/* Grid / List View Toggle */}
-                  <div className="flex items-center gap-1 bg-white border border-slate-200/90 p-1 rounded-2xl shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("grid")}
-                      className={cn(
-                        "p-1.5 rounded-xl transition-colors cursor-pointer",
-                        viewMode === "grid" ? "bg-[#c8e632] text-slate-950 font-bold" : "text-slate-400 hover:text-slate-700"
-                      )}
-                      title="Grid View"
-                    >
-                      <LayoutGrid className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("list")}
-                      className={cn(
-                        "p-1.5 rounded-xl transition-colors cursor-pointer",
-                        viewMode === "list" ? "bg-[#c8e632] text-slate-950 font-bold" : "text-slate-400 hover:text-slate-700"
-                      )}
-                      title="List View"
-                    >
-                      <List className="w-4 h-4" />
-                    </button>
+                  {/* Right controls: Total count + Sort dropdown + View Mode */}
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5">
+                    <span className="text-xs font-extrabold text-slate-600 shrink-0 tabular-nums">
+                      {pagination.total} Athletes
+                    </span>
+
+                    <div className="flex items-center gap-2">
+                      {/* Sort Dropdown */}
+                      <div className="relative">
+                        <select
+                          value={sortOption}
+                          onChange={(e) => setSortOption(e.target.value)}
+                          className="appearance-none bg-white border border-slate-200/90 rounded-xl pl-3 pr-7 py-2 text-xs font-bold text-slate-800 shadow-2xs focus:outline-none cursor-pointer"
+                        >
+                          <option value="rating">Top Rated</option>
+                          <option value="name">Name (A–Z)</option>
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+
+                      {/* Grid / List View Toggle */}
+                      <div className="flex items-center gap-1 bg-white border border-slate-200/90 p-1 rounded-xl shadow-2xs">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("grid")}
+                          className={cn(
+                            "p-1.5 rounded-lg transition-colors cursor-pointer",
+                            viewMode === "grid" ? "bg-[#c8e632] text-slate-950 font-bold" : "text-slate-400 hover:text-slate-700"
+                          )}
+                          title="Grid View"
+                        >
+                          <LayoutGrid className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("list")}
+                          className={cn(
+                            "p-1.5 rounded-lg transition-colors cursor-pointer",
+                            viewMode === "list" ? "bg-[#c8e632] text-slate-950 font-bold" : "text-slate-400 hover:text-slate-700"
+                          )}
+                          title="List View"
+                        >
+                          <List className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
+                {/* Mobile-Only Quick Filter Chips (Age + Gender in 1 Horizontal Scroll Row) */}
+                <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                  {[
+                    { key: "all", label: "All Ages" },
+                    { key: "u10", label: "U10" },
+                    { key: "u12", label: "U12" },
+                    { key: "u14", label: "U14" },
+                    { key: "u16", label: "U16" },
+                  ].map((item) => {
+                    const active = ageFilter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setAgeFilter(item.key);
+                          setCurrentPage(1);
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors shrink-0 cursor-pointer",
+                          active
+                            ? "bg-[#061523] text-white border-[#061523]"
+                            : "bg-white text-slate-700 border-slate-200"
+                        )}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+
+                  <span className="h-4 w-px bg-slate-300 shrink-0 mx-0.5" />
+
+                  {[
+                    { key: "all", label: "All" },
+                    { key: "boys", label: "Boys" },
+                    { key: "girls", label: "Girls" },
+                  ].map((g) => {
+                    const active = genderFilter === g.key;
+                    return (
+                      <button
+                        key={g.key}
+                        type="button"
+                        onClick={() => {
+                          setGenderFilter(g.key);
+                          setCurrentPage(1);
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors shrink-0 cursor-pointer",
+                          active
+                            ? "bg-[#05b292] text-[#061523] border-[#05b292]"
+                            : "bg-white text-slate-700 border-slate-200"
+                        )}
+                      >
+                        {g.label}
+                      </button>
+                    );
+                  })}
+
+                  {(ageFilter !== "all" || genderFilter !== "all" || searchQuery) && (
+                    <button
+                      type="button"
+                      onClick={handleClearFilters}
+                      className="px-2.5 py-1.5 rounded-full text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Athletes Cards Grid (4 columns) */}
@@ -490,8 +562,46 @@ function AthletesDirectoryContent() {
                     Reset All Filters
                   </button>
                 </div>
+              ) : viewMode === "list" ? (
+                <div className="space-y-3">
+                  {athletes.map((athlete) => (
+                    <Link
+                      key={athlete.id}
+                      href={`/player/${athlete.id}`}
+                      className="flex items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 hover:border-[#05b292] shadow-2xs transition-all"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-12 h-12 rounded-2xl bg-[#061523] overflow-hidden shrink-0 flex items-center justify-center text-white font-black">
+                          {athlete.photo_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={athlete.photo_url}
+                              alt={athlete.name}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            athlete.name?.charAt(0) || "A"
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-black text-slate-950 truncate">
+                            {athlete.name}
+                          </div>
+                          <div className="text-xs font-medium text-slate-500">
+                            {athlete.sport_label || "Football"}
+                            {athlete.position ? ` · ${athlete.position}` : ""}
+                            {athlete.age_category ? ` · ${athlete.age_category}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="px-3 py-1 rounded-xl bg-[#061523] text-[#fae18c] text-xs font-black tabular-nums shrink-0">
+                        {athlete.rating ?? "—"} OVR
+                      </div>
+                    </Link>
+                  ))}
+                </div>
               ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
                   {athletes.map((athlete) => (
                     <AthleteFifaCard
                       key={athlete.id}

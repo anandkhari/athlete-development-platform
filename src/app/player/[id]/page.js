@@ -5,14 +5,19 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Check,
+  Download,
   Heart,
   Loader2,
   Menu,
+  MessageCircle,
+  Phone,
   Printer,
   Ruler,
   Scale,
   Share2,
+  Sparkles,
   Timer,
   TrendingUp,
   Trophy,
@@ -22,6 +27,7 @@ import {
   Activity,
   Dumbbell,
 } from "lucide-react";
+import { generateAndShareStoryPoster } from "@/lib/storyCardGenerator";
 
 function SportBadgeIcon({ sportKey, className = "w-3.5 h-3.5" }) {
   if (sportKey === "swimming") {
@@ -167,6 +173,8 @@ export default function AthletePassportPage() {
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [posterBusy, setPosterBusy] = useState(false);
+  const [posterSaved, setPosterSaved] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -204,19 +212,35 @@ export default function AthletePassportPage() {
 
   const handleShare = async () => {
     const url = typeof window !== "undefined" ? window.location.href : "";
-    const title = data?.athlete?.name
-      ? `${data.athlete.name} — LIPS Athlete Passport`
-      : "LIPS Athlete Passport";
+    const playerName = data?.athlete?.name || "our student athlete";
+    const sportLabel = data?.athlete?.sport_label || "Sports";
+    const title = `${playerName} — Athlete Passport | LIPS Sports Academy`;
+    const shareText = `Check out ${playerName}'s Official ${sportLabel} Athlete Passport at Little India Public School Sports Academy! 🏅`;
+
     try {
       if (navigator.share) {
-        await navigator.share({ title, url });
+        await navigator.share({ title, text: shareText, url });
       } else {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(`${shareText}\n${url}`);
         setCopied(true);
-        setTimeout(() => setCopied(false), 2200);
+        setTimeout(() => setCopied(false), 2400);
       }
     } catch {
       // User dismissed share sheet
+    }
+  };
+
+  const handleDownloadStoryPoster = async () => {
+    if (!data || posterBusy) return;
+    setPosterBusy(true);
+    try {
+      const outcome = await generateAndShareStoryPoster(data);
+      if (outcome === "downloaded" || outcome === "shared") {
+        setPosterSaved(true);
+        setTimeout(() => setPosterSaved(false), 2500);
+      }
+    } finally {
+      setPosterBusy(false);
     }
   };
 
@@ -474,22 +498,46 @@ export default function AthletePassportPage() {
             </div>
           </div>
 
-          {/* Full-Width Pill "Share Passport" Button */}
-          <div className="mt-4 px-3 sm:px-6 print:hidden">
+          {/* Action Row: Share Passport + 9:16 Story Poster */}
+          <div className="mt-4 px-3 sm:px-6 grid grid-cols-12 gap-2.5 print:hidden">
             <button
               type="button"
               onClick={handleShare}
-              className="w-full inline-flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-full bg-[#0d3740] hover:bg-[#092930] active:scale-[0.99] text-white text-sm font-bold shadow-[0_10px_24px_-10px_rgba(13,55,64,0.55)] transition-all cursor-pointer"
+              className="col-span-7 sm:col-span-7 inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-full bg-[#0d3740] hover:bg-[#092930] active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-[0_10px_24px_-10px_rgba(13,55,64,0.55)] transition-all cursor-pointer"
             >
               {copied ? (
                 <>
                   <Check className="w-4 h-4 text-[#10b981]" />
-                  <span>Passport Link Copied!</span>
+                  <span>Link Copied!</span>
                 </>
               ) : (
                 <>
                   <Share2 className="w-4 h-4 text-slate-200" />
                   <span>Share Passport</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadStoryPoster}
+              disabled={posterBusy}
+              className="col-span-5 sm:col-span-5 inline-flex items-center justify-center gap-1.5 py-3.5 px-3.5 rounded-full bg-white hover:bg-emerald-50 active:scale-[0.99] text-[#061523] border border-slate-200 hover:border-[#05b292]/50 text-xs sm:text-sm font-extrabold shadow-xs transition-all cursor-pointer disabled:opacity-60"
+            >
+              {posterBusy ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-[#05b292]" />
+                  <span>Creating…</span>
+                </>
+              ) : posterSaved ? (
+                <>
+                  <Check className="w-4 h-4 text-[#059669]" />
+                  <span>Saved!</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4 text-[#059669]" />
+                  <span>Story Poster</span>
                 </>
               )}
             </button>
@@ -696,6 +744,89 @@ export default function AthletePassportPage() {
             </div>
           </section>
         )}
+
+        {/* 6. ADMISSIONS & FREE TRIAL GROWTH BANNER (Inverted Clean Light Card) */}
+        <section className="relative overflow-hidden rounded-[24px] bg-white text-[#061523] border border-slate-200/90 shadow-[0_14px_34px_-12px_rgba(6,21,35,0.1)] p-5 sm:p-7 print:hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 w-20 h-20 bg-[#f1b719]/90"
+            style={{ clipPath: "polygon(100% 0, 0 0, 100% 100%)" }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-16 -left-16 w-48 h-48 rounded-full bg-[#05b292]/10 blur-3xl"
+          />
+
+          <div className="relative z-10 space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#05b292]/10 border border-[#05b292]/25">
+              <Sparkles className="w-3.5 h-3.5 text-[#059669]" />
+              <span className="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-[0.14em] text-[#059669]">
+                {athlete.academy_label} · {athlete.institution_name}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <h2 className="text-lg sm:text-2xl font-black tracking-tight text-[#061523] leading-snug">
+                Every young athlete deserves a stage like this.
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-xl">
+                From dedicated coaching on our 25m pool and football turf to a
+                verified digital passport that celebrates every milestone — this
+                is where student potential turns into pride.
+              </p>
+            </div>
+
+            {/* Facility Proof Chips */}
+            <div className="flex flex-wrap gap-1.5 sm:gap-2">
+              {[
+                "25m Swimming Pool",
+                "Football Turf",
+                "Badminton Courts",
+                "Kho Kho Ground",
+              ].map((item) => (
+                <span
+                  key={item}
+                  className="px-2.5 py-1 rounded-lg bg-[#f3f8f6] border border-slate-200/80 text-[11px] font-semibold text-slate-700"
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+
+            {/* Primary Registration CTA + WhatsApp & Campus Links */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-1">
+              <Link
+                href="/register"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#061523] hover:bg-[#0d2840] text-white text-xs sm:text-sm font-black shadow-md shadow-[#061523]/20 transition-all"
+              >
+                <Sparkles className="w-4 h-4 text-[#05bfa5]" />
+                <span>Create Your Child&apos;s Passport</span>
+              </Link>
+
+              <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                <a
+                  href={`https://wa.me/917994921304?text=${encodeURIComponent(
+                    `Hi! I saw ${athlete.name}'s Athlete Passport (${athlete.sport_label}) and would love to know more about the sports programme at Little India Public School.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[#061523] text-xs font-bold transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 text-[#059669]" />
+                  <span>WhatsApp Us</span>
+                </a>
+
+                <Link
+                  href="/academy#facilities"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[#061523] text-xs font-bold transition-colors"
+                >
+                  <span>Explore Academy</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#059669]" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   );
