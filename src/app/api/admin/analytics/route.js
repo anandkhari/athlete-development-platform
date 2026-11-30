@@ -64,6 +64,7 @@ export async function GET(request) {
       sessionsRes,
       chargesRes,
       paymentsRes,
+      allocationsRes,
       structuresRes,
     ] = await Promise.all([
       supabase
@@ -87,14 +88,18 @@ export async function GET(request) {
         .order("session_date", { ascending: true }),
       supabase
         .from("student_fee_charges")
-        .select("id, player_id, sport, billing_period, amount, status")
+        .select("id, player_id, sport, billing_period, amount, calculation_details, status")
         .eq("school_id", schoolId)
         .eq("status", "active"),
       supabase
         .from("student_fee_payments")
-        .select("id, player_id, amount, received_on, status")
+        .select("id, player_id, amount, received_on, notes, status")
         .eq("school_id", schoolId)
         .eq("status", "received"),
+      supabase
+        .from("student_fee_payment_allocations")
+        .select("id, payment_id, charge_id, amount")
+        .eq("school_id", schoolId),
       supabase
         .from("fee_structures")
         .select("*")
@@ -114,6 +119,7 @@ export async function GET(request) {
     const allSessions = sessionsRes.data || [];
     const allCharges = chargesRes.data || [];
     const allPayments = paymentsRes.data || [];
+    const allAllocations = allocationsRes.data || [];
     const allStructures = structuresRes.data || [];
 
     // 2. Resolve Expense Rates (from saved __LIPS_EXPENSE_CONFIG__ or defaults ₹1,500 / ₹20)
@@ -249,6 +255,40 @@ export async function GET(request) {
       };
     });
 
+    // Map each payment to its exact billing_period month via allocations first, then notes, then received_on
+    const chargeMonthById = new Map();
+    allCharges.forEach((c) => {
+      if (c.billing_period) {
+        chargeMonthById.set(c.id, String(c.billing_period).slice(0, 7));
+      }
+    });
+
+    const paymentMonthMap = new Map();
+    allAllocations.forEach((a) => {
+      const m = chargeMonthById.get(a.charge_id);
+      if (m && !paymentMonthMap.has(a.payment_id)) {
+        paymentMonthMap.set(a.payment_id, m);
+      }
+    });
+
+    const getPaymentMonth = (p) => {
+      if (paymentMonthMap.has(p.id)) return paymentMonthMap.get(p.id);
+      if (p.notes && String(p.notes).startsWith("{")) {
+        try {
+          const parsed = JSON.parse(p.notes);
+          if (parsed?.billing_period && /^\d{4}-\d{2}/.test(String(parsed.billing_period))) {
+            return String(parsed.billing_period).slice(0, 7);
+          }
+        } catch {}
+      }
+      return p.received_on ? String(p.received_on).slice(0, 7) : null;
+    };
+
+    const paymentsWithMonth = allPayments.map((p) => ({
+      ...p,
+      attributedMonth: getPaymentMonth(p),
+    }));
+
     // 6. Aggregate Monthly Data (Sessions + Expenses + Charges + Payments)
     const monthsSet = new Set();
     enrichedSessions.forEach((s) => {
@@ -258,8 +298,8 @@ export async function GET(request) {
       const m = c.billing_period ? String(c.billing_period).slice(0, 7) : null;
       if (m && /^\d{4}-\d{2}$/.test(m)) monthsSet.add(m);
     });
-    allPayments.forEach((p) => {
-      const m = p.received_on ? String(p.received_on).slice(0, 7) : null;
+    paymentsWithMonth.forEach((p) => {
+      const m = p.attributedMonth;
       if (m && /^\d{4}-\d{2}$/.test(m)) monthsSet.add(m);
     });
 
@@ -268,15 +308,13 @@ export async function GET(request) {
     const requestedMonth = searchParams.get("month") || latestMonth;
     const selectedMonth = sortedMonths.includes(requestedMonth) ? requestedMonth : latestMonth;
 
-    // Build per-month P&L summaries
+    // Build per-month P&L summaries (using actual custom charges & per-student pending dues)
     const monthlyRecords = sortedMonths.map((monthKey) => {
       const monthSessions = enrichedSessions.filter((s) => s.month === monthKey);
       const monthCharges = allCharges.filter(
         (c) => c.billing_period && String(c.billing_period).slice(0, 7) === monthKey
       );
-      const monthPayments = allPayments.filter(
-        (p) => p.received_on && String(p.received_on).slice(0, 7) === monthKey
-      );
+      const monthPayments = paymentsWithMonth.filter((p) => p.attributedMonth === monthKey);
 
       const totalSessions = monthSessions.length;
       const totalCoachFees = monthSessions.reduce((sum, s) => sum + s.coachFee, 0);
@@ -286,9 +324,28 @@ export async function GET(request) {
 
       const revenueDemanded = monthCharges.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
       const revenueCollected = monthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      const pendingDues = Math.max(0, revenueDemanded - revenueCollected);
 
-      // Effective revenue for P&L: actual collected if > 0, or demanded if billed
+      // Per-student pending dues so overpayments never cancel other students' balances
+      const chargedByStudent = new Map();
+      monthCharges.forEach((c) => {
+        chargedByStudent.set(
+          c.player_id,
+          (chargedByStudent.get(c.player_id) || 0) + (Number(c.amount) || 0)
+        );
+      });
+      const paidByStudent = new Map();
+      monthPayments.forEach((p) => {
+        paidByStudent.set(
+          p.player_id,
+          (paidByStudent.get(p.player_id) || 0) + (Number(p.amount) || 0)
+        );
+      });
+      let pendingDues = 0;
+      chargedByStudent.forEach((charged, pid) => {
+        const paid = paidByStudent.get(pid) || 0;
+        pendingDues += Math.max(0, charged - paid);
+      });
+
       const netProfitCollected = revenueCollected - totalExpense;
       const netProfitDemanded = revenueDemanded - totalExpense;
 
@@ -310,6 +367,17 @@ export async function GET(request) {
       };
     });
 
+    // Build latest custom fee lookup per student from most recent billing month's charges
+    const latestMonthCharges = allCharges.filter(
+      (c) => c.billing_period && String(c.billing_period).slice(0, 7) === latestMonth
+    );
+    const customFeeByPlayerId = new Map();
+    latestMonthCharges.forEach((c) => {
+      if (c.calculation_details?.is_custom) {
+        customFeeByPlayerId.set(c.player_id, Number(c.amount) || 0);
+      }
+    });
+
     // 7. Build Next-Month Forecast (12 Sessions Per Batch under Current 4-Batch Structure)
     // Football runs 2 separate batches (Scholarship 12 + Standard 12), Kho Kho runs 1 combined (12), Swimming runs 1 combined (12)
     const forecastMonthKey = getNextMonthKey(latestMonth);
@@ -322,7 +390,19 @@ export async function GET(request) {
     ["football", "khokho", "swimming"].forEach((sp) => {
       const r = rosterBySport[sp];
       const feeRate = monthlyFeeRates[sp];
-      const expectedRevenue = r.standard * feeRate;
+      // Respect each active standard student's latest custom fee if set, otherwise use sport's standard feeRate
+      const activeStandardInSport = allPlayers.filter(
+        (p) =>
+          p.status === "active" &&
+          (normalizeSport(p.primary_sport) || "football") === sp &&
+          !isScholarshipPlayer(p)
+      );
+      const expectedRevenue = activeStandardInSport.reduce((sum, p) => {
+        const effectiveFee = customFeeByPlayerId.has(p.id)
+          ? customFeeByPlayerId.get(p.id)
+          : feeRate;
+        return sum + effectiveFee;
+      }, 0);
 
       // Football has 2 separate batches (Scholarship + Standard); Kho Kho & Swimming run 1 combined batch each
       const batchCount = sp === "football" ? 2 : 1;
@@ -390,9 +470,7 @@ export async function GET(request) {
     const selCharges = allCharges.filter(
       (c) => c.billing_period && String(c.billing_period).slice(0, 7) === selectedMonth
     );
-    const selPayments = allPayments.filter(
-      (p) => p.received_on && String(p.received_on).slice(0, 7) === selectedMonth
-    );
+    const selPayments = paymentsWithMonth.filter((p) => p.attributedMonth === selectedMonth);
 
     const actualBySport = {};
     ["football", "khokho", "swimming"].forEach((sp) => {
