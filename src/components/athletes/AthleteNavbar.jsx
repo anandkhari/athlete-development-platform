@@ -56,6 +56,18 @@ export default function AthleteNavbar() {
           </Link>
 
           <Link
+            href="/contact"
+            className={cn(
+              "transition-colors hover:text-white relative py-1",
+              pathname.startsWith("/contact")
+                ? "text-white font-bold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#f1b719] after:rounded-full"
+                : "text-slate-300"
+            )}
+          >
+            Contact
+          </Link>
+
+          <Link
             href="/register"
             className="px-3.5 py-1.5 rounded-full bg-[#05b292]/15 hover:bg-[#05b292]/25 border border-[#05b292]/40 text-[#05bfa5] text-xs font-extrabold transition-colors"
           >
@@ -131,11 +143,18 @@ export default function AthleteNavbar() {
             Discover Athletes
           </Link>
           <Link
+            href="/contact"
+            onClick={() => setMobileOpen(false)}
+            className="block px-3 py-2 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800"
+          >
+            Contact
+          </Link>
+          <Link
             href="/register"
             onClick={() => setMobileOpen(false)}
             className="block px-3 py-2 rounded-xl text-sm font-black text-[#061523] bg-[#05b292] text-center"
           >
-            Register Your Child →
+            Register Now →
           </Link>
 
           {/* Auth buttons for Mobile */}
