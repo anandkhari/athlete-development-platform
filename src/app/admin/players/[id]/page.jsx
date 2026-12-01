@@ -253,7 +253,7 @@ export default function StudentProfilePage() {
     const measurementDate = latestWeight?.date || latestHeight?.date || null;
     const latestBMI = computeBMI(latestHeight?.value, latestWeight?.value, measurementDate);
 
-    // Latest 9 Out-of-10 Card & Skill Ratings
+    // Latest Out-of-10 Card & Skill Ratings (Football + Swimming)
     const skillCodes = [
       "speed",
       "acceleration",
@@ -264,6 +264,7 @@ export default function StudentProfilePage() {
       "passing",
       "shoot",
       "tackle",
+      "breath_hold",
     ];
     const latestRatings = {};
     skillCodes.forEach((code) => {
@@ -333,6 +334,7 @@ export default function StudentProfilePage() {
   // Football 21 Parameters for Assessments Tab
   const footballParameters = useMemo(() => {
     const unified = p.unified_assessments || [];
+    const assessResults = p.assessment_results || [];
     const physTests = p.physical_tests || [];
     const latestPhys = physTests.length > 0 ? physTests[physTests.length - 1] : null;
 
@@ -341,8 +343,28 @@ export default function StudentProfilePage() {
       if (match && match.metric_value !== null && match.metric_value !== undefined) {
         return { value: match.metric_value, unit: match.unit || "", date: match.assessment_date };
       }
+      const resMatch = assessResults.find(
+        (a) =>
+          a.assessment_parameters?.code === code &&
+          a.metric_value !== null &&
+          a.metric_value !== undefined
+      );
+      if (resMatch) {
+        return {
+          value: resMatch.metric_value,
+          unit: resMatch.assessment_parameters?.unit || "",
+          date: resMatch.recorded_at || resMatch.created_at,
+        };
+      }
       return null;
     };
+
+    // Swimming Core Parameters (Speed, Stamina, Breath Hold · Out of 10)
+    const swimming = [
+      { code: "speed", name: "Speed", unit: "rating 1-10", direction: "higher_is_better", result: findScore("speed") },
+      { code: "stamina", name: "Stamina", unit: "rating 1-10", direction: "higher_is_better", result: findScore("stamina") },
+      { code: "breath_hold", name: "Breath Hold", unit: "rating 1-10", direction: "higher_is_better", result: findScore("breath_hold") },
+    ];
 
     // 1. Physical Capacity (5 parameters)
     const physical = [
@@ -407,8 +429,8 @@ export default function StudentProfilePage() {
       { code: "left_foot_accuracy_percentage", name: "Left Foot Accuracy", unit: "%", direction: "higher_is_better", result: findScore("left_foot_accuracy_percentage") },
     ];
 
-    return { physical, coordinative, technical };
-  }, [p.unified_assessments, p.physical_tests]);
+    return { physical, coordinative, technical, swimming };
+  }, [p.unified_assessments, p.assessment_results, p.physical_tests]);
 
   // Edit Modal Handlers
   const handleOpenEdit = () => {
@@ -959,18 +981,32 @@ export default function StudentProfilePage() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                    {[
-                      ["speed", "Speed"],
-                      ["acceleration", "Accel."],
-                      ["stamina", "Stamina"],
-                      ["strength", "Strength"],
-                      ["dribbling", "Dribbling"],
-                      ["ball_control", "Ball Ctrl"],
-                      ["passing", "Passing"],
-                      ["shoot", "Shooting"],
-                      ["tackle", "Tackling"],
-                    ].map(([code, label]) => {
+                  <div
+                    className={cn(
+                      "grid gap-2",
+                      (p.primary_sport || "").toLowerCase().includes("swim")
+                        ? "grid-cols-3"
+                        : "grid-cols-3 sm:grid-cols-5"
+                    )}
+                  >
+                    {((p.primary_sport || "").toLowerCase().includes("swim")
+                      ? [
+                          ["speed", "Speed"],
+                          ["stamina", "Stamina"],
+                          ["breath_hold", "Breath Hold"],
+                        ]
+                      : [
+                          ["speed", "Speed"],
+                          ["acceleration", "Accel."],
+                          ["stamina", "Stamina"],
+                          ["strength", "Strength"],
+                          ["dribbling", "Dribbling"],
+                          ["ball_control", "Ball Ctrl"],
+                          ["passing", "Passing"],
+                          ["shoot", "Shooting"],
+                          ["tackle", "Tackling"],
+                        ]
+                    ).map(([code, label]) => {
                       const val = physicalProfile.latestRatings?.[code];
                       const hasVal = val !== undefined && val !== null;
                       return (
@@ -1182,7 +1218,11 @@ export default function StudentProfilePage() {
             </div>
             <div className="flex items-center gap-2.5">
               <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
-                {p.primary_sport === "football" ? "21 Parameters Configured" : "General Fitness Metrics"}
+                {p.primary_sport === "football"
+                  ? "21 Parameters Configured"
+                  : (p.primary_sport || "").toLowerCase().includes("swim")
+                  ? "3 Swimming Parameters Configured"
+                  : "General Fitness Metrics"}
               </span>
               <button
                 type="button"
@@ -1190,10 +1230,56 @@ export default function StudentProfilePage() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Record Physical Test</span>
+                <span>
+                  {(p.primary_sport || "").toLowerCase().includes("swim")
+                    ? "Record Swimming Ratings"
+                    : "Record Physical Test"}
+                </span>
               </button>
             </div>
           </div>
+
+          {/* Dedicated Swimming Parameters Card (Speed, Stamina, Breath Hold) */}
+          {(p.primary_sport || "").toLowerCase().includes("swim") && (
+            <div className="bg-white p-6 rounded-3xl border border-cyan-200/80 shadow-2xs">
+              <div className="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-100">
+                <div className="p-1.5 rounded-lg bg-cyan-50 text-cyan-600">
+                  <Activity className="w-4 h-4" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Swimming Core Parameters (Speed, Stamina, Breath Hold)
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {footballParameters.swimming.map((param) => (
+                  <div
+                    key={param.code}
+                    className="p-4 rounded-2xl bg-cyan-50/40 border border-cyan-200/60 flex flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between mb-2">
+                      <span className="text-xs font-bold text-slate-800">{param.name}</span>
+                      <span className="text-[10px] font-mono text-cyan-700 px-1.5 py-0.5 rounded bg-white border border-cyan-200">
+                        out of 10
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-2 my-1">
+                      <span className="text-2xl font-black text-slate-900 tabular-nums">
+                        {param.result ? Number(param.result.value).toFixed(1) : "—"}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {param.result ? "/ 10" : "no score"}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 pt-2 border-t border-cyan-200/50 flex justify-between">
+                      <span>Higher is better</span>
+                      <span>{param.result?.date ? formatDOB(param.result.date) : "Untested"}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Category 1: Physical Capacity (5 parameters) */}
           <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-2xs">

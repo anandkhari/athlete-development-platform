@@ -153,7 +153,7 @@ export async function GET(_request, { params }) {
       bmi = Number(bmi.toFixed(1));
     }
 
-    // 9 Core Ratings (1-10 scale)
+    // Core Ratings (1-10 scale)
     const speed = latestByCode.speed ?? null;
     const acceleration = latestByCode.acceleration ?? null;
     const stamina = latestByCode.stamina ?? null;
@@ -163,6 +163,10 @@ export async function GET(_request, { params }) {
     const passing = latestByCode.passing ?? null;
     const shoot = latestByCode.shoot ?? null;
     const tackle = latestByCode.tackle ?? null;
+    const breathHold = latestByCode.breath_hold ?? null;
+
+    const sportInfo = normalizeSportLabel(player.primary_sport);
+    const isSwimming = sportInfo.key === "swimming";
 
     const avgPair = (a, b) => {
       if (a !== null && b !== null) return Math.round(((a + b) / 2) * 10);
@@ -178,14 +182,20 @@ export async function GET(_request, { params }) {
     const def = tackle !== null ? Math.round(tackle * 10) : null;
     const phy = avgPair(stamina, strength);
 
-    const pillars = [
-      { code: "PAC", name: "Pace", value: pac },
-      { code: "SHO", name: "Shooting", value: sho },
-      { code: "PAS", name: "Passing", value: pas },
-      { code: "DRI", name: "Dribbling", value: dri },
-      { code: "DEF", name: "Defending", value: def },
-      { code: "PHY", name: "Physical", value: phy },
-    ];
+    const pillars = isSwimming
+      ? [
+          { code: "SPD", name: "Speed", value: speed !== null ? Math.round(speed * 10) : null },
+          { code: "STA", name: "Stamina", value: stamina !== null ? Math.round(stamina * 10) : null },
+          { code: "BRH", name: "Breath Hold", value: breathHold !== null ? Math.round(breathHold * 10) : null },
+        ]
+      : [
+          { code: "PAC", name: "Pace", value: pac },
+          { code: "SHO", name: "Shooting", value: sho },
+          { code: "PAS", name: "Passing", value: pas },
+          { code: "DRI", name: "Dribbling", value: dri },
+          { code: "DEF", name: "Defending", value: def },
+          { code: "PHY", name: "Physical", value: phy },
+        ];
 
     const validPillars = pillars.filter((p) => p.value !== null);
     const overallRating =
@@ -204,20 +214,28 @@ export async function GET(_request, { params }) {
         : [...sortedPillars].reverse();
 
     // Detailed Athletic & Technical Ratings (1-10 scale)
-    const athleticRatings = [
-      { key: "speed", name: "Speed", score: speed },
-      { key: "acceleration", name: "Acceleration", score: acceleration },
-      { key: "stamina", name: "Stamina", score: stamina },
-      { key: "strength", name: "Strength", score: strength },
-    ].filter((r) => r.score !== null);
+    const athleticRatings = isSwimming
+      ? [
+          { key: "speed", name: "Speed", score: speed },
+          { key: "stamina", name: "Stamina", score: stamina },
+          { key: "breath_hold", name: "Breath Hold", score: breathHold },
+        ].filter((r) => r.score !== null)
+      : [
+          { key: "speed", name: "Speed", score: speed },
+          { key: "acceleration", name: "Acceleration", score: acceleration },
+          { key: "stamina", name: "Stamina", score: stamina },
+          { key: "strength", name: "Strength", score: strength },
+        ].filter((r) => r.score !== null);
 
-    const technicalRatings = [
-      { key: "dribbling", name: "Dribbling", score: dribbling },
-      { key: "ball_control", name: "Ball Control", score: ballControl },
-      { key: "passing", name: "Passing", score: passing },
-      { key: "shoot", name: "Shooting", score: shoot },
-      { key: "tackle", name: "Tackling", score: tackle },
-    ].filter((r) => r.score !== null);
+    const technicalRatings = isSwimming
+      ? []
+      : [
+          { key: "dribbling", name: "Dribbling", score: dribbling },
+          { key: "ball_control", name: "Ball Control", score: ballControl },
+          { key: "passing", name: "Passing", score: passing },
+          { key: "shoot", name: "Shooting", score: shoot },
+          { key: "tackle", name: "Tackling", score: tackle },
+        ].filter((r) => r.score !== null);
 
     // Fitness Benchmarks (only non-null recorded values)
     const latestPhys = physTests?.[0] || {};
@@ -246,7 +264,6 @@ export async function GET(_request, { params }) {
         : null,
     ].filter(Boolean);
 
-    const sportInfo = normalizeSportLabel(player.primary_sport);
     const ageYears = computeAge(player.date_of_birth);
     const ageCategory = deriveAgeCategory(player.grade_class, player.date_of_birth);
 

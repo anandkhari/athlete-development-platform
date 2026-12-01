@@ -20,10 +20,12 @@ const MEASURED_CODES = [
   "shoot",
   "strength",
   "acceleration",
+  "breath_hold",
 ];
 
 /**
- * Dynamically resolves assessment_parameters UUIDs for the target school (multi-tenant safe)
+ * Dynamically resolves assessment_parameters UUIDs for the target school (multi-tenant safe).
+ * Auto-creates the global swimming `breath_hold` parameter if it has not been seeded yet.
  */
 async function resolveParamMapForSchool(supabase, schoolId) {
   const { data: params } = await supabase
@@ -39,6 +41,30 @@ async function resolveParamMapForSchool(supabase, schoolId) {
       map[p.code] = p.id;
     }
   });
+
+  if (!map.breath_hold) {
+    const { data: inserted } = await supabase
+      .from("assessment_parameters")
+      .insert({
+        school_id: null,
+        code: "breath_hold",
+        name: "Breath Hold",
+        sport: "swimming",
+        category: "fitness",
+        unit: "rating_1_10",
+        input_type: "rating_scale",
+        validation_rules: { min: 1, max: 10 },
+        ranking_direction: "higher_is_better",
+        is_active: true,
+        display_order: 600,
+      })
+      .select("id")
+      .single();
+    if (inserted?.id) {
+      map.breath_hold = inserted.id;
+    }
+  }
+
   return map;
 }
 
@@ -125,6 +151,7 @@ export async function POST(request) {
         shoot,
         strength,
         acceleration,
+        breath_hold,
         measurement_date,
         coach_id,
         notes,
@@ -261,6 +288,7 @@ export async function POST(request) {
         { key: "shoot", val: shoot },
         { key: "strength", val: strength },
         { key: "acceleration", val: acceleration },
+        { key: "breath_hold", val: breath_hold },
       ];
 
       for (const ap of additionalParams) {

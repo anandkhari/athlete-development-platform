@@ -138,6 +138,7 @@ export async function GET(request) {
           "shoot",
           "strength",
           "acceleration",
+          "breath_hold",
         ])
         .order("recorded_at", { ascending: false }),
     ]);

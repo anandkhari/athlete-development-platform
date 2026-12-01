@@ -623,17 +623,24 @@ export default function AthletePassportPage() {
           </section>
         )}
 
-        {/* 4. ATHLETIC RATINGS & TECHNICAL RATINGS (Side-by-Side 2-Col Cards) */}
+        {/* 4. ATHLETIC RATINGS & TECHNICAL RATINGS */}
         {(performance.athletic_ratings.length > 0 ||
           performance.technical_ratings.length > 0) && (
-          <section className="grid grid-cols-2 gap-3 sm:gap-5">
-            {/* Athletic Ratings */}
+          <section
+            className={`grid gap-3 sm:gap-5 ${
+              performance.athletic_ratings.length > 0 &&
+              performance.technical_ratings.length > 0
+                ? "grid-cols-2"
+                : "grid-cols-1"
+            }`}
+          >
+            {/* Athletic / Swimming Ratings */}
             {performance.athletic_ratings.length > 0 && (
               <div className="rounded-[20px] bg-white border border-slate-200/80 shadow-[0_8px_24px_-12px_rgba(6,21,35,0.08)] p-3.5 sm:p-5 space-y-3 sm:space-y-4">
                 <div className="flex items-center gap-2">
                   <Activity className="w-4 h-4 sm:w-5 sm:h-5 text-[#05b292] shrink-0" />
                   <h3 className="text-xs sm:text-base font-black tracking-tight text-[#061523]">
-                    Athletic Ratings
+                    {athlete.sport_key === "swimming" ? "Swimming Ratings" : "Athletic Ratings"}
                   </h3>
                 </div>
 

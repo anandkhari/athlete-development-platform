@@ -34,9 +34,16 @@ const TECHNICAL_RATING_FIELDS = [
   { key: "tackle", label: "Tackling" },
 ];
 
+const SWIMMING_RATING_FIELDS = [
+  { key: "speed", label: "Speed" },
+  { key: "stamina", label: "Stamina" },
+  { key: "breath_hold", label: "Breath Hold" },
+];
+
 const ALL_RATING_KEYS = [
   ...ATHLETIC_RATING_FIELDS.map((f) => f.key),
   ...TECHNICAL_RATING_FIELDS.map((f) => f.key),
+  "breath_hold",
 ];
 
 export default function RecordMeasurementModal(props) {
@@ -72,7 +79,12 @@ function RecordMeasurementForm({
   const [pushups, setPushups] = useState("");
   const [coreHold, setCoreHold] = useState("");
 
-  // 9 Core Skill & Card Ratings (0-10 scale)
+  const isSwimming = (player?.primary_sport || "").toLowerCase().includes("swim");
+  const activeRatingKeys = isSwimming
+    ? SWIMMING_RATING_FIELDS.map((f) => f.key)
+    : [...ATHLETIC_RATING_FIELDS.map((f) => f.key), ...TECHNICAL_RATING_FIELDS.map((f) => f.key)];
+
+  // Core Skill & Card Ratings (0-10 scale)
   const [skillRatings, setSkillRatings] = useState(() => {
     const nextRatings = {};
     ALL_RATING_KEYS.forEach((k) => {
@@ -83,11 +95,11 @@ function RecordMeasurementForm({
   });
 
   const [showSkillRatings, setShowSkillRatings] = useState(() => {
-    const hasAnyInitial = ALL_RATING_KEYS.some((k) => {
+    const hasAnyInitial = activeRatingKeys.some((k) => {
       const val = initialRatings?.[k];
       return val !== undefined && val !== null && val !== "";
     });
-    return Boolean(defaultOpenRatings || hasAnyInitial);
+    return Boolean(defaultOpenRatings || hasAnyInitial || isSwimming);
   });
   const [showAdvancedTests, setShowAdvancedTests] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -119,10 +131,21 @@ function RecordMeasurementForm({
     return { val, status, colorClass };
   }, [height, weight]);
 
-  // Live 6-Pillar & OVR Preview (matches AthleteFifaCard & Athlete Passport formula)
+  // Live Pillar & OVR Preview (matches AthleteFifaCard & Athlete Passport formula)
   const liveCardPreview = useMemo(() => {
     const num = (v) =>
       v !== "" && v !== null && v !== undefined && !isNaN(Number(v)) ? Number(v) : null;
+
+    if (isSwimming) {
+      const spd = num(skillRatings.speed) !== null ? Math.round(num(skillRatings.speed) * 10) : null;
+      const sta = num(skillRatings.stamina) !== null ? Math.round(num(skillRatings.stamina) * 10) : null;
+      const brh = num(skillRatings.breath_hold) !== null ? Math.round(num(skillRatings.breath_hold) * 10) : null;
+      const valid = [spd, sta, brh].filter((v) => v !== null);
+      const ovr =
+        valid.length > 0 ? Math.round(valid.reduce((sum, v) => sum + v, 0) / valid.length) : null;
+      return { ovr, spd, sta, brh, hasAny: valid.length > 0 };
+    }
+
     const avgPair = (a, b) => {
       if (a !== null && b !== null) return Math.round(((a + b) / 2) * 10);
       if (a !== null) return Math.round(a * 10);
@@ -142,7 +165,7 @@ function RecordMeasurementForm({
       valid.length > 0 ? Math.round(valid.reduce((sum, v) => sum + v, 0) / valid.length) : null;
 
     return { ovr, pac, sho, pas, dri, def, phy, hasAny: valid.length > 0 };
-  }, [skillRatings]);
+  }, [skillRatings, isSwimming]);
 
   const updateRatingField = (key, value) => {
     setSkillRatings((prev) => ({ ...prev, [key]: value }));
@@ -168,7 +191,7 @@ function RecordMeasurementForm({
 
     // Validate all entered 0-10 skill ratings
     const parsedSkillPayload = {};
-    for (const key of ALL_RATING_KEYS) {
+    for (const key of activeRatingKeys) {
       const raw = skillRatings[key];
       if (raw !== "" && raw !== null && raw !== undefined) {
         const val = parseFloat(raw);
@@ -288,7 +311,11 @@ function RecordMeasurementForm({
             >
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-emerald-600" />
-                <span>Skill &amp; Passport Card Ratings (Out of 10)</span>
+                <span>
+                  {isSwimming
+                    ? "Swimming Parameters (Speed, Stamina, Breath Hold · Out of 10)"
+                    : "Skill & Passport Card Ratings (Out of 10)"}
+                </span>
                 {liveCardPreview.ovr !== null && (
                   <span className="ml-1 px-2 py-0.5 rounded-full bg-[#061523] text-white text-[10px] font-black tabular-nums">
                     {liveCardPreview.ovr} OVR
@@ -304,7 +331,7 @@ function RecordMeasurementForm({
 
             {showSkillRatings && (
               <div className="p-4 space-y-4 bg-white border-t border-emerald-100">
-                {/* Live 6-Pillar FIFA Preview Strip */}
+                {/* Live Preview Strip */}
                 {liveCardPreview.hasAny && (
                   <div className="rounded-xl bg-[#061523] text-white p-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -316,14 +343,21 @@ function RecordMeasurementForm({
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-bold tabular-nums">
-                      {[
-                        ["PAC", liveCardPreview.pac],
-                        ["SHO", liveCardPreview.sho],
-                        ["PAS", liveCardPreview.pas],
-                        ["DRI", liveCardPreview.dri],
-                        ["DEF", liveCardPreview.def],
-                        ["PHY", liveCardPreview.phy],
-                      ].map(([code, val]) => (
+                      {(isSwimming
+                        ? [
+                            ["SPD", liveCardPreview.spd],
+                            ["STA", liveCardPreview.sta],
+                            ["BRH", liveCardPreview.brh],
+                          ]
+                        : [
+                            ["PAC", liveCardPreview.pac],
+                            ["SHO", liveCardPreview.sho],
+                            ["PAS", liveCardPreview.pas],
+                            ["DRI", liveCardPreview.dri],
+                            ["DEF", liveCardPreview.def],
+                            ["PHY", liveCardPreview.phy],
+                          ]
+                      ).map(([code, val]) => (
                         <span key={code} className="text-slate-300">
                           {code}{" "}
                           <strong className="text-white">{val !== null ? val : "—"}</strong>
@@ -333,67 +367,101 @@ function RecordMeasurementForm({
                   </div>
                 )}
 
-                {/* Athletic Ratings (4) */}
-                <div>
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 mb-2">
-                    Athletic Ratings (0 – 10)
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {ATHLETIC_RATING_FIELDS.map((field) => (
-                      <div key={field.key}>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          {field.label}
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="10"
-                            placeholder="e.g. 8"
-                            value={skillRatings[field.key]}
-                            onChange={(e) => updateRatingField(field.key, e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 pr-9"
-                          />
-                          <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
-                            /10
-                          </span>
+                {isSwimming ? (
+                  <div>
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-700 mb-2">
+                      Swimming Parameters (0 – 10)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {SWIMMING_RATING_FIELDS.map((field) => (
+                        <div key={field.key}>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            {field.label}
+                          </label>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              step="0.1"
+                              min="0"
+                              max="10"
+                              placeholder="e.g. 8"
+                              value={skillRatings[field.key]}
+                              onChange={(e) => updateRatingField(field.key, e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-600 pr-9"
+                            />
+                            <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
+                              /10
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    {/* Athletic Ratings (4) */}
+                    <div>
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 mb-2">
+                        Athletic Ratings (0 – 10)
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {ATHLETIC_RATING_FIELDS.map((field) => (
+                          <div key={field.key}>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              {field.label}
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="10"
+                                placeholder="e.g. 8"
+                                value={skillRatings[field.key]}
+                                onChange={(e) => updateRatingField(field.key, e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 pr-9"
+                              />
+                              <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
+                                /10
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
 
-                {/* Technical Ratings (5) */}
-                <div>
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 mb-2">
-                    Technical Ratings (0 – 10)
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {TECHNICAL_RATING_FIELDS.map((field) => (
-                      <div key={field.key}>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          {field.label}
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="10"
-                            placeholder="e.g. 7.5"
-                            value={skillRatings[field.key]}
-                            onChange={(e) => updateRatingField(field.key, e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 pr-9"
-                          />
-                          <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
-                            /10
-                          </span>
-                        </div>
+                    {/* Technical Ratings (5) */}
+                    <div>
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 mb-2">
+                        Technical Ratings (0 – 10)
                       </div>
-                    ))}
-                  </div>
-                </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {TECHNICAL_RATING_FIELDS.map((field) => (
+                          <div key={field.key}>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              {field.label}
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="10"
+                                placeholder="e.g. 7.5"
+                                value={skillRatings[field.key]}
+                                onChange={(e) => updateRatingField(field.key, e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 pr-9"
+                              />
+                              <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
+                                /10
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
