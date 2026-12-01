@@ -26,7 +26,7 @@ export async function GET(request) {
     const { data: players, error } = await supabase
       .from("players")
       .select(
-        "id, name, primary_sport, position, date_of_birth, gender, grade_class, photo_url, status, tags, guardian_name, guardian_relation, guardian_phone, guardian_email, medical_notes, created_at"
+        "id, name, primary_sport, position, date_of_birth, gender, grade_class, photo_url, status, tags, guardian_name, guardian_relation, guardian_phone, emergency_phone, guardian_email, medical_notes, created_at"
       )
       .eq("school_id", schoolId)
       .contains("tags", ["Online Registration"])
@@ -43,8 +43,20 @@ export async function GET(request) {
     const enriched = list.map((p) => {
       const isPending =
         p.status !== "active" || hasTag(p.tags, "Pending Approval");
+      const isAdult =
+        hasTag(p.tags, "Adult Batch") ||
+        String(p.grade_class || "").toLowerCase().trim() === "adult" ||
+        String(p.guardian_relation || "").toLowerCase().trim() === "self";
+      const timeTag = Array.isArray(p.tags)
+        ? p.tags.find((t) => String(t).startsWith("Time:"))
+        : null;
+      const preferredTime = timeTag ? String(timeTag).replace(/^Time:\s*/i, "").trim() : null;
+
       return {
         ...p,
+        applicant_type: isAdult ? "adult" : "child",
+        whatsapp_phone: p.emergency_phone || p.guardian_phone || null,
+        preferred_time: preferredTime,
         approval_status: isPending ? "pending" : "approved",
       };
     });
@@ -106,20 +118,25 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Registration not found." }, { status: 404 });
     }
 
+    const isAdultReg = hasTag(existing.tags, "Adult Batch");
     const cleanedTags = (Array.isArray(existing.tags) ? existing.tags : []).filter((t) => {
       const lower = String(t).toLowerCase().trim();
       return (
         lower !== "pending approval" &&
         lower !== "standard batch" &&
         lower !== "standard" &&
-        lower !== "scholarship"
+        lower !== "scholarship" &&
+        lower !== "adult batch"
       );
     });
 
-    const nextTags = [
-      programme === "scholarship" ? "Scholarship" : "Standard Batch",
-      ...cleanedTags,
-    ];
+    const primaryBatchTag = isAdultReg
+      ? "Adult Batch"
+      : programme === "scholarship"
+      ? "Scholarship"
+      : "Standard Batch";
+
+    const nextTags = [primaryBatchTag, ...cleanedTags];
     if (!nextTags.some((t) => String(t).toLowerCase() === "online registration")) {
       nextTags.push("Online Registration");
     }

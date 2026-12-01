@@ -98,21 +98,46 @@ export async function POST(request) {
       return NextResponse.json({ success: true, registration: { id: "ok" } });
     }
 
+    const applicantType =
+      String(fields.applicant_type || "child").trim().toLowerCase() === "adult"
+        ? "adult"
+        : "child";
+    const isAdult = applicantType === "adult";
+
     const name = String(fields.name || "").trim();
     const primarySport = String(fields.primary_sport || "football")
       .trim()
       .toLowerCase()
       .replace(/[\s-]/g, "");
-    const dateOfBirth = String(fields.date_of_birth || "").trim();
-    const gender = String(fields.gender || "male").trim().toLowerCase();
-    const gradeClass = String(fields.grade_class || "").trim();
+    const dateOfBirth = isAdult ? null : String(fields.date_of_birth || "").trim();
+    const gender = isAdult
+      ? null
+      : String(fields.gender || "male").trim().toLowerCase();
+    const gradeClass = isAdult
+      ? "Adult"
+      : String(fields.grade_class || "").trim();
     const position =
-      primarySport === "football" ? String(fields.position || "").trim().slice(0, 20) || null : null;
+      !isAdult && primarySport === "football"
+        ? String(fields.position || "").trim().slice(0, 20) || null
+        : null;
 
-    const guardianName = String(fields.guardian_name || "").trim();
-    const guardianRelation = String(fields.guardian_relation || "Father").trim().slice(0, 30);
-    const rawPhone = String(fields.guardian_phone || "").replace(/\D/g, "");
-    const guardianPhone = rawPhone.length === 12 && rawPhone.startsWith("91") ? rawPhone.slice(2) : rawPhone;
+    const guardianName = isAdult
+      ? null
+      : String(fields.guardian_name || "").trim();
+    const guardianRelation = isAdult
+      ? "Self"
+      : String(fields.guardian_relation || "Father").trim().slice(0, 30);
+
+    const normalizePhone = (raw) => {
+      const digits = String(raw || "").replace(/\D/g, "");
+      return digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+    };
+
+    const guardianPhone = normalizePhone(fields.guardian_phone);
+    const rawWhatsapp = normalizePhone(fields.whatsapp_phone);
+    const whatsappPhone = rawWhatsapp || guardianPhone;
+    const preferredTime = String(fields.preferred_time || "").trim().slice(0, 60) || null;
+
     const guardianEmail = String(fields.guardian_email || "").trim().toLowerCase() || null;
     const medicalNotes = String(fields.medical_notes || "").trim().slice(0, 300) || null;
 
@@ -121,37 +146,64 @@ export async function POST(request) {
     const weightKg =
       fields.weight_kg !== undefined && fields.weight_kg !== "" ? parseFloat(fields.weight_kg) : null;
 
-    // Server-side validation
+    // Server-side validation (branched by applicant_type)
     if (name.length < 2 || name.length > 100) {
       return NextResponse.json(
-        { error: "Please enter the student's full name (2–100 characters)." },
+        {
+          error: isAdult
+            ? "Please enter your full name (2–100 characters)."
+            : "Please enter the student's full name (2–100 characters).",
+        },
         { status: 400 }
       );
     }
     if (!VALID_SPORTS.includes(primarySport)) {
       return NextResponse.json({ error: "Please select a valid sport." }, { status: 400 });
     }
-    if (!dateOfBirth || computeAge(dateOfBirth) === null) {
-      return NextResponse.json(
-        { error: "Please enter a valid date of birth (student age 3–25 years)." },
-        { status: 400 }
-      );
-    }
-    if (!VALID_GENDERS.includes(gender)) {
-      return NextResponse.json({ error: "Please select gender." }, { status: 400 });
-    }
-    if (!gradeClass) {
-      return NextResponse.json({ error: "Please select or enter the student's grade/class." }, { status: 400 });
-    }
-    if (guardianName.length < 2) {
-      return NextResponse.json({ error: "Please enter the parent/guardian's name." }, { status: 400 });
-    }
     if (guardianPhone.length < 10 || guardianPhone.length > 15) {
       return NextResponse.json(
-        { error: "Please enter a valid 10-digit WhatsApp / mobile number." },
+        { error: "Please enter a valid 10-digit mobile number." },
         { status: 400 }
       );
     }
+
+    if (isAdult) {
+      if (!preferredTime) {
+        return NextResponse.json(
+          { error: "Please select your preferred time slot." },
+          { status: 400 }
+        );
+      }
+    } else {
+      if (!dateOfBirth || computeAge(dateOfBirth) === null) {
+        return NextResponse.json(
+          { error: "Please enter a valid date of birth (student age 3–25 years)." },
+          { status: 400 }
+        );
+      }
+      if (!VALID_GENDERS.includes(gender)) {
+        return NextResponse.json({ error: "Please select gender." }, { status: 400 });
+      }
+      if (!gradeClass) {
+        return NextResponse.json(
+          { error: "Please select or enter the student's grade/class." },
+          { status: 400 }
+        );
+      }
+      if (!guardianName || guardianName.length < 2) {
+        return NextResponse.json(
+          { error: "Please enter the parent/guardian's name." },
+          { status: 400 }
+        );
+      }
+      if (rawWhatsapp && (rawWhatsapp.length < 10 || rawWhatsapp.length > 15)) {
+        return NextResponse.json(
+          { error: "Please enter a valid 10-digit parent WhatsApp number." },
+          { status: 400 }
+        );
+      }
+    }
+
     if (heightCm !== null && (Number.isNaN(heightCm) || heightCm < 50 || heightCm > 230)) {
       return NextResponse.json({ error: "Height must be between 50 cm and 230 cm." }, { status: 400 });
     }
@@ -219,6 +271,14 @@ export async function POST(request) {
       }
     }
 
+    // Build structured tags (zero DB schema changes)
+    const regTags = isAdult
+      ? ["Adult Batch", "Online Registration", "Pending Approval"]
+      : ["Standard Batch", "Online Registration", "Pending Approval", "Youth"];
+    if (preferredTime) {
+      regTags.push(`Time: ${preferredTime}`);
+    }
+
     // Insert strictly into Little India Public School as Pending Approval (status: 'inactive')
     const { data: created, error: insertErr } = await supabase
       .from("players")
@@ -236,10 +296,10 @@ export async function POST(request) {
           guardian_relation: guardianRelation,
           guardian_phone: guardianPhone,
           guardian_email: guardianEmail,
-          emergency_phone: guardianPhone,
+          emergency_phone: whatsappPhone,
           medical_notes: medicalNotes,
           status: "inactive",
-          tags: ["Standard Batch", "Online Registration", "Pending Approval"],
+          tags: regTags,
         },
       ])
       .select("id, name, primary_sport, position, date_of_birth, grade_class, photo_url")
@@ -342,18 +402,22 @@ export async function POST(request) {
       }
     }
 
-    const ageYears = computeAge(created.date_of_birth);
-    const ageCategory = deriveAgeCategory(created.grade_class, created.date_of_birth);
+    const ageYears = isAdult ? null : computeAge(created.date_of_birth);
+    const ageCategory = isAdult
+      ? "Adult"
+      : deriveAgeCategory(created.grade_class, created.date_of_birth);
 
     return NextResponse.json({
       success: true,
       registration: {
         id: created.id,
+        applicant_type: applicantType,
         name: created.name,
         institution_name: "Little India Public School",
         academy_label: "LIPS Sports Academy",
         sport_key: primarySport,
         sport_label: getSportLabel(primarySport),
+        preferred_time: preferredTime,
         position: created.position,
         age_years: ageYears,
         age_category: ageCategory,
