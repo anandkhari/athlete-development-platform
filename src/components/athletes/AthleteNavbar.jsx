@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, ArrowRight, LogIn, UserPlus } from "lucide-react";
+import { Menu, X, ArrowRight, LogIn } from "lucide-react";
 import { useUser, UserButton } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
 import LipsBrandLogo from "./LipsBrandLogo";
@@ -13,31 +13,32 @@ export default function AthleteNavbar() {
   const { isSignedIn, isLoaded } = useUser();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const isHome = pathname === "/" || pathname === "/academy";
+
   return (
     <header className="sticky top-0 z-50 bg-[#04101b]/95 backdrop-blur-md border-b border-slate-800/80 text-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-        
-        {/* Left: New LIPS Geometric Logo */}
+        {/* Left: Official LIPS Sports Academy Logo */}
         <div className="flex items-center">
-          <LipsBrandLogo isDark={true} />
+          <LipsBrandLogo isDark={true} href="/" />
         </div>
 
         {/* Center: Desktop Navigation Links */}
         <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-200">
           <Link
-            href="/academy"
+            href="/"
             className={cn(
               "transition-colors hover:text-white relative py-1",
-              pathname === "/academy"
+              isHome
                 ? "text-white font-bold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#f1b719] after:rounded-full"
                 : "text-slate-300"
             )}
           >
-            Academy Home
+            Home
           </Link>
 
           <Link
-            href="/academy#facilities"
+            href="/#facilities"
             className="transition-colors hover:text-white relative py-1 text-slate-300"
           >
             Facilities
@@ -52,7 +53,7 @@ export default function AthleteNavbar() {
                 : "text-slate-300"
             )}
           >
-            Discover Athletes
+            Athletes
           </Link>
 
           <Link
@@ -66,19 +67,18 @@ export default function AthleteNavbar() {
           >
             Contact
           </Link>
-
-          <Link
-            href="/register"
-            className="px-3.5 py-1.5 rounded-full bg-[#05b292]/15 hover:bg-[#05b292]/25 border border-[#05b292]/40 text-[#05bfa5] text-xs font-extrabold transition-colors"
-          >
-            Register
-          </Link>
         </nav>
 
-        {/* Right CTA Actions: Sign In & Sign Up */}
+        {/* Right CTA Actions: Register + Staff Login (or Dashboard if signed in) */}
         <div className="hidden sm:flex items-center gap-3">
           {isLoaded && isSignedIn ? (
             <div className="flex items-center gap-3">
+              <Link
+                href="/register"
+                className="px-3.5 py-2 rounded-full bg-[#05b292]/15 hover:bg-[#05b292]/25 border border-[#05b292]/40 text-[#05bfa5] text-xs font-extrabold transition-colors"
+              >
+                Register
+              </Link>
               <Link
                 href="/admin"
                 className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-200 hover:text-[#05b292] hover:bg-white/5 transition-colors"
@@ -91,15 +91,15 @@ export default function AthleteNavbar() {
             <div className="flex items-center gap-2.5">
               <Link
                 href="/sign-in"
-                className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-200 hover:text-white hover:bg-white/10 transition-colors"
+                className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
               >
-                Sign In
+                Staff Login
               </Link>
               <Link
-                href="/sign-up"
+                href="/register"
                 className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-full bg-[#05b292] hover:bg-[#00c49f] text-[#061523] text-xs sm:text-sm font-black tracking-tight shadow-md shadow-[#05b292]/20 hover:shadow-[#05b292]/40 transition-all cursor-pointer active:scale-95"
               >
-                <span>Sign Up</span>
+                <span>Register</span>
                 <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
               </Link>
             </div>
@@ -112,6 +112,7 @@ export default function AthleteNavbar() {
             type="button"
             onClick={() => setMobileOpen(!mobileOpen)}
             className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:text-white"
+            aria-label="Toggle navigation menu"
           >
             {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
@@ -120,44 +121,44 @@ export default function AthleteNavbar() {
 
       {/* Mobile Drawer Menu */}
       {mobileOpen && (
-        <div className="md:hidden bg-[#04101b] border-b border-slate-800 px-4 pt-3 pb-6 space-y-3">
+        <div className="md:hidden bg-[#04101b] border-b border-slate-800 px-4 pt-3 pb-6 space-y-2.5">
           <Link
-            href="/academy"
+            href="/"
             onClick={() => setMobileOpen(false)}
-            className="block px-3 py-2 rounded-xl text-sm font-bold text-white hover:bg-slate-800"
+            className="block px-3 py-2.5 rounded-xl text-sm font-bold text-white hover:bg-slate-800"
           >
-            Academy Home
+            Home
           </Link>
           <Link
-            href="/academy#facilities"
+            href="/#facilities"
             onClick={() => setMobileOpen(false)}
-            className="block px-3 py-2 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800"
+            className="block px-3 py-2.5 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800"
           >
             Facilities
           </Link>
           <Link
             href="/athletes"
             onClick={() => setMobileOpen(false)}
-            className="block px-3 py-2 rounded-xl text-sm font-bold text-[#05b292] hover:bg-slate-800"
+            className="block px-3 py-2.5 rounded-xl text-sm font-bold text-[#05b292] hover:bg-slate-800"
           >
-            Discover Athletes
+            Athletes
           </Link>
           <Link
             href="/contact"
             onClick={() => setMobileOpen(false)}
-            className="block px-3 py-2 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800"
+            className="block px-3 py-2.5 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800"
           >
             Contact
           </Link>
           <Link
             href="/register"
             onClick={() => setMobileOpen(false)}
-            className="block px-3 py-2 rounded-xl text-sm font-black text-[#061523] bg-[#05b292] text-center"
+            className="block px-3 py-3 rounded-xl text-sm font-black text-[#061523] bg-[#05b292] text-center"
           >
             Register Now →
           </Link>
 
-          {/* Auth buttons for Mobile */}
+          {/* Staff Login / Dashboard for Mobile */}
           <div className="pt-3 border-t border-slate-800">
             {isLoaded && isSignedIn ? (
               <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-800">
@@ -166,29 +167,19 @@ export default function AthleteNavbar() {
                   onClick={() => setMobileOpen(false)}
                   className="text-xs font-bold text-[#05b292] hover:underline"
                 >
-                  Open Dashboard →
+                  Open Staff Dashboard →
                 </Link>
                 <UserButton afterSignOutUrl="/" />
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <Link
-                  href="/sign-in"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 text-xs font-bold text-slate-100 hover:bg-slate-800"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Sign In</span>
-                </Link>
-                <Link
-                  href="/sign-up"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#05b292] text-slate-950 text-xs font-black shadow-md"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Sign Up</span>
-                </Link>
-              </div>
+              <Link
+                href="/sign-in"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 text-xs font-bold text-slate-100 hover:bg-slate-800"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Staff &amp; Coach Login</span>
+              </Link>
             )}
           </div>
         </div>

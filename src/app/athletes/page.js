@@ -20,13 +20,14 @@ import { cn } from "@/lib/utils";
 import AthleteNavbar from "@/components/athletes/AthleteNavbar";
 import AthleteFooter from "@/components/athletes/AthleteFooter";
 import AthleteFifaCard from "@/components/athletes/AthleteFifaCard";
+import { getPlayerProfileUrl } from "@/lib/playerSlug";
 
 function AthletesDirectoryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
   // Read initial params
-  const initialProgramme = "scholarship";
+  const initialProgramme = searchParams.get("programme") || "all";
   const initialSport = "football";
   const initialAge = searchParams.get("age") || "all";
   const initialGender = searchParams.get("gender") || "all";
@@ -54,7 +55,7 @@ function AthletesDirectoryContent() {
   const [athletes, setAthletes] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 8, total: 0, totalPages: 1 });
   const [filterCounts, setFilterCounts] = useState({
-    programme: { scholarship: 0 },
+    programme: { all: 0, scholarship: 0, standard: 0 },
     sport: { all: 0, football: 0, swimming: 0, khokho: 0, badminton: 0 },
     age: { all: 0, u10: 0, u12: 0, u14: 0, u16: 0 },
     gender: { all: 0, boys: 0, girls: 0 },
@@ -95,7 +96,7 @@ function AthletesDirectoryContent() {
 
   // Clear all filters
   const handleClearFilters = () => {
-    setProgrammeFilter("scholarship");
+    setProgrammeFilter("all");
     setSportFilter("football");
     setAgeFilter("all");
     setGenderFilter("all");
@@ -175,9 +176,19 @@ function AthletesDirectoryContent() {
                     <div className="space-y-1 pt-1">
                       {[
                         {
+                          key: "all",
+                          label: "All Football",
+                          count: filterCounts.programme?.all ?? 0,
+                        },
+                        {
                           key: "scholarship",
-                          label: "Scholarship Students",
-                          count: filterCounts.programme?.scholarship ?? filterCounts.sport?.all ?? 0,
+                          label: "Scholarship",
+                          count: filterCounts.programme?.scholarship ?? 0,
+                        },
+                        {
+                          key: "standard",
+                          label: "Standard Batch",
+                          count: filterCounts.programme?.standard ?? 0,
                         },
                       ].map((item) => {
                         const active = programmeFilter === item.key;
@@ -463,8 +474,36 @@ function AthletesDirectoryContent() {
                   </div>
                 </div>
 
-                {/* Mobile-Only Quick Filter Chips (Age + Gender in 1 Horizontal Scroll Row) */}
+                {/* Mobile-Only Quick Filter Chips (Programme + Age + Gender in 1 Horizontal Scroll Row) */}
                 <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                  {[
+                    { key: "all", label: "All Batches" },
+                    { key: "scholarship", label: "Scholarship" },
+                    { key: "standard", label: "Standard" },
+                  ].map((prog) => {
+                    const active = programmeFilter === prog.key;
+                    return (
+                      <button
+                        key={prog.key}
+                        type="button"
+                        onClick={() => {
+                          setProgrammeFilter(prog.key);
+                          setCurrentPage(1);
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors shrink-0 cursor-pointer",
+                          active
+                            ? "bg-[#18442a] text-[#c8e632] border-[#18442a]"
+                            : "bg-white text-slate-700 border-slate-200"
+                        )}
+                      >
+                        {prog.label}
+                      </button>
+                    );
+                  })}
+
+                  <span className="h-4 w-px bg-slate-300 shrink-0 mx-0.5" />
+
                   {[
                     { key: "all", label: "All Ages" },
                     { key: "u10", label: "U10" },
@@ -567,7 +606,7 @@ function AthletesDirectoryContent() {
                   {athletes.map((athlete) => (
                     <Link
                       key={athlete.id}
-                      href={`/player/${athlete.id}`}
+                      href={getPlayerProfileUrl(athlete)}
                       className="flex items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 hover:border-[#05b292] shadow-2xs transition-all"
                     >
                       <div className="flex items-center gap-3 min-w-0">

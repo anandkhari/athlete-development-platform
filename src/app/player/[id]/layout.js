@@ -1,7 +1,5 @@
 import { getAdminSupabase } from "@/lib/server/authContext";
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { resolvePlayerUuid } from "@/lib/server/resolvePlayerId";
 
 function formatSport(raw) {
   const lower = String(raw || "football").toLowerCase().replace(/[\s-]/g, "");
@@ -13,33 +11,41 @@ function formatSport(raw) {
 
 export async function generateMetadata({ params }) {
   const resolvedParams = await params;
-  const playerId = resolvedParams?.id;
+  const rawParam = resolvedParams?.id;
 
   let title = "Athlete Passport — LIPS Sports Academy";
   let description =
     "Official Student Athlete Passport at Little India Public School Sports Academy. 25m Swimming Pool, Football Turf, Badminton & Kho Kho.";
+  let resolvedId = null;
 
-  if (playerId && UUID_REGEX.test(playerId)) {
+  if (rawParam) {
     try {
       const supabase = getAdminSupabase();
-      const { data: player } = await supabase
-        .from("players")
-        .select("name, primary_sport, position, institutions(name)")
-        .eq("id", playerId)
-        .maybeSingle();
+      resolvedId = await resolvePlayerUuid(supabase, rawParam);
+      if (resolvedId) {
+        const { data: player } = await supabase
+          .from("players")
+          .select("name, primary_sport, position, institutions(name)")
+          .eq("id", resolvedId)
+          .maybeSingle();
 
-      if (player?.name) {
-        const sport = formatSport(player.primary_sport);
-        const inst = player.institutions?.name || "Little India Public School";
-        title = `${player.name} — Athlete Passport | LIPS Sports Academy`;
-        description = `Explore ${player.name}'s Official ${sport} Athlete Passport at ${inst} — where young talent is coached, tracked, and celebrated.`;
+        if (player?.name) {
+          const sport = formatSport(player.primary_sport);
+          const inst = player.institutions?.name || "Little India Public School";
+          title = `${player.name} — Athlete Passport | LIPS Sports Academy`;
+          description = `Explore ${player.name}'s Official ${sport} Athlete Passport at ${inst} — where young talent is coached, tracked, and celebrated.`;
+        }
       }
     } catch {
       // Use defaults
     }
   }
 
-  const ogImageUrl = playerId ? `/api/og/player/${playerId}` : "/hero-athletes.jpg";
+  const ogImageUrl = resolvedId
+    ? `/api/og/player/${resolvedId}`
+    : rawParam
+    ? `/api/og/player/${encodeURIComponent(rawParam)}`
+    : "/hero-athletes.jpg";
 
   return {
     title,

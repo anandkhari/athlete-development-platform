@@ -20,6 +20,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getPlayerProfileUrl } from "@/lib/playerSlug";
 
 const SPORT_META = {
   football: { label: "Football", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -559,7 +560,7 @@ export default function AdminRegistrationsPage() {
                         <span>Admin Profile</span>
                       </Link>
                       <Link
-                        href={`/player/${reg.id}`}
+                        href={getPlayerProfileUrl(reg)}
                         target="_blank"
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
                       >

@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-export default function LipsBrandLogo({ className = "", isDark = true, href = "/academy" }) {
+export default function LipsBrandLogo({ className = "", isDark = true, href = "/" }) {
   return (
     <Link href={href} className={cn("inline-flex items-center gap-3 group", className)}>
       {/* Official LIPS Sports Academy Emblem */}

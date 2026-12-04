@@ -100,6 +100,9 @@ function deriveAgeCategory(gradeClass, dob) {
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
+    const programmeFilter = (searchParams.get("programme") || "all")
+      .trim()
+      .toLowerCase();
     const sportFilter = (searchParams.get("sport") || "all")
       .trim()
       .toLowerCase()
@@ -169,16 +172,9 @@ export async function GET(request) {
       return "football";
     };
 
-    // Only include Football Scholarship students for now
+    // Include ALL active Football students (both Scholarship & Standard/Academy batches)
     const allSchoolPlayers = (dbPlayers || []).filter((p) => {
-      const tags = Array.isArray(p.tags)
-        ? p.tags.map((t) => String(t).toLowerCase().trim())
-        : typeof p.tags === "string"
-        ? [p.tags.toLowerCase().trim()]
-        : [];
-      const isScholarship = tags.some((t) => t.includes("scholarship"));
-      const isFootball = normalizeSportKey(p.primary_sport) === "football";
-      return isScholarship && isFootball;
+      return normalizeSportKey(p.primary_sport) === "football";
     });
 
     const getSportLabel = (sp) => {
@@ -188,9 +184,16 @@ export async function GET(request) {
       return "Football";
     };
 
-    // Map ALL real active athletes across all sports from Supabase
+    // Map ALL real active Football athletes (Scholarship + Standard Batch) from Supabase
     const mappedPlayers = allSchoolPlayers.map((p) => {
       const sp = normalizeSportKey(p.primary_sport);
+      const tags = Array.isArray(p.tags)
+        ? p.tags.map((t) => String(t).toLowerCase().trim())
+        : typeof p.tags === "string"
+        ? [p.tags.toLowerCase().trim()]
+        : [];
+      const isScholarship = tags.some((t) => t.includes("scholarship"));
+      const programme = isScholarship ? "scholarship" : "standard";
       const g = (p.gender || "male").toLowerCase().includes("f") ? "girls" : "boys";
       const rawStats = rawByPlayerId.get(p.id) || null;
       const computed = computeCardStatsFromRaw(rawStats);
@@ -202,8 +205,8 @@ export async function GET(request) {
         sport: sp,
         primary_sport: sp,
         sport_label: getSportLabel(sp),
-        programme: "scholarship",
-        is_scholarship: true,
+        programme,
+        is_scholarship: isScholarship,
         grade_class: p.grade_class || null,
         position: p.position || null,
         rating: computed.rating,
@@ -217,15 +220,21 @@ export async function GET(request) {
       };
     });
 
-    // Compute Filter Counts strictly from real active scholarship athletes in Supabase
+    // Compute Filter Counts strictly from real active Football athletes in Supabase
+    const progMatchedForSubCounts =
+      programmeFilter === "all"
+        ? mappedPlayers
+        : mappedPlayers.filter((a) => a.programme === programmeFilter);
     const sportMatchedForSubCounts =
       sportFilter === "all"
-        ? mappedPlayers
-        : mappedPlayers.filter((a) => a.sport === sportFilter);
+        ? progMatchedForSubCounts
+        : progMatchedForSubCounts.filter((a) => a.sport === sportFilter);
 
     const filterCounts = {
       programme: {
-        scholarship: mappedPlayers.length,
+        all: mappedPlayers.length,
+        scholarship: mappedPlayers.filter((a) => a.programme === "scholarship").length,
+        standard: mappedPlayers.filter((a) => a.programme === "standard").length,
       },
       sport: {
         all: mappedPlayers.length,
@@ -248,8 +257,9 @@ export async function GET(request) {
       },
     };
 
-    // Apply Filters (Sport + Age + Gender + Search)
+    // Apply Filters (Programme + Sport + Age + Gender + Search)
     let filtered = mappedPlayers.filter((a) => {
+      if (programmeFilter !== "all" && a.programme !== programmeFilter) return false;
       if (sportFilter !== "all" && a.sport !== sportFilter) return false;
       if (ageFilter !== "all" && a.age_category.toLowerCase() !== ageFilter) return false;
       if (genderFilter !== "all" && a.gender !== genderFilter) return false;

@@ -18,7 +18,7 @@ import {
   X,
   ChevronDown,
   ChevronRight,
-  Activity,
+  ExternalLink,
 } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
 import { useInstitution } from "@/context/InstitutionContext";
@@ -134,14 +134,14 @@ const settingsItem = {
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { institution, isSuperAdmin } = useInstitution();
+  const { institution } = useInstitution();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openSubmenus, setOpenSubmenus] = useState({});
 
-  const activeSchoolName = institution?.name || "Institution Portal";
-  const activeSchoolCode = institution?.institution_code || "ACAD";
-  const activeSchoolCity = institution?.city || "Main Campus";
-  const activeLogoUrl = institution?.logo_url || null;
+  const activeSchoolName = institution?.name || "Little India Public School";
+  const activeSchoolCode = institution?.institution_code || "LIPS";
+  const activeSchoolCity = institution?.city || "Mongam";
+  const activeLogoUrl = institution?.logo_url || "/lips-sports-academy-logo.png";
 
   const isItemActive = (item) => {
     if (item.matchPaths) {
@@ -174,8 +174,13 @@ export default function Sidebar() {
       {/* MOBILE TOP BAR */}
       <div className="fixed left-0 right-0 top-0 z-50 flex items-center justify-between border-b border-white/10 bg-[#0d141e] px-4 py-3 md:hidden">
         <Link href="/admin" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white">
-            <SoccerBallIcon className="w-5 h-5 text-white" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white p-1 overflow-hidden shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/lips-sports-academy-logo.png"
+              alt="LIPS Sports Academy"
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <p className="text-xs font-bold text-white tracking-tight truncate max-w-[180px]">
@@ -284,7 +289,7 @@ export default function Sidebar() {
                 );
               })}
 
-              <div className="pt-3 mt-3 border-t border-white/10">
+              <div className="pt-3 mt-3 border-t border-white/10 space-y-1.5">
                 <Link
                   href={settingsItem.href}
                   onClick={() => setMobileMenuOpen(false)}
@@ -296,7 +301,16 @@ export default function Sidebar() {
                   )}
                 >
                   <Settings className="w-4 h-4 shrink-0" />
-                  <span>Settings & Institutions</span>
+                  <span>School Settings</span>
+                </Link>
+                <Link
+                  href="/"
+                  target="_blank"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-emerald-400 hover:bg-white/5 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4 shrink-0" />
+                  <span>View Public Website</span>
                 </Link>
               </div>
             </nav>
@@ -306,13 +320,18 @@ export default function Sidebar() {
 
       {/* DESKTOP MATCHLY-INSPIRED SPORTS SIDEBAR */}
       <aside className="relative z-30 hidden h-screen w-[88px] shrink-0 flex-col items-center border-r border-white/5 bg-[#0b1118] py-5 text-white md:flex selection:bg-[#258cf4] select-none">
-        {/* BRAND ICON: White circular ring with soccer mark from reference */}
+        {/* BRAND ICON: Official LIPS Sports Academy Emblem */}
         <Link
           href="/admin"
-          title="LIPS Sports Tracker"
-          className="mb-6 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white transition-all hover:bg-white/10 hover:border-white/30 hover:scale-105 active:scale-95 shadow-sm"
+          title="Little India Public School — LIPS Sports Academy"
+          className="mb-6 flex h-11 w-11 items-center justify-center rounded-2xl bg-white p-1.5 transition-all hover:scale-105 active:scale-95 shadow-sm overflow-hidden"
         >
-          <SoccerBallIcon className="w-5 h-5 text-white" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/lips-sports-academy-logo.png"
+            alt="LIPS Sports Academy"
+            className="w-full h-full object-contain"
+          />
         </Link>
 
         {/* PRIMARY ICON NAVIGATION */}
@@ -417,25 +436,35 @@ export default function Sidebar() {
           })}
         </nav>
 
-        {/* BOTTOM SECTION: SETTINGS & AVATAR */}
-        <div className="mt-auto flex w-full flex-col items-center gap-3 border-t border-white/10 px-2 pt-3">
-          {isSuperAdmin && (
-            <Link
-              href="/super-admin"
-              title="Super Admin Console (All Academies)"
-              className={cn(
-                "group relative flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-2xl py-2 transition-colors cursor-pointer",
-                pathname?.startsWith("/super-admin")
-                  ? "text-purple-400 bg-purple-500/15"
-                  : "text-purple-300/80 hover:bg-white/5 hover:text-purple-200"
-              )}
-            >
-              <Settings className="w-5 h-5 shrink-0 transition-transform group-hover:rotate-45" />
-              <span className="text-[9px] font-bold tracking-tight text-center leading-none">
-                Super Admin
-              </span>
-            </Link>
-          )}
+        {/* BOTTOM SECTION: PUBLIC WEBSITE, SETTINGS & AVATAR */}
+        <div className="mt-auto flex w-full flex-col items-center gap-2 border-t border-white/10 px-2 pt-3">
+          <Link
+            href="/"
+            target="_blank"
+            title="Open Little India Sports Website"
+            className="group relative flex min-h-[46px] w-full flex-col items-center justify-center gap-1 rounded-2xl py-1.5 text-emerald-400/90 hover:bg-white/5 hover:text-emerald-300 transition-colors cursor-pointer"
+          >
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            <span className="text-[9px] font-bold tracking-tight text-center leading-none">
+              Website
+            </span>
+          </Link>
+
+          <Link
+            href={settingsItem.href}
+            title="School Settings"
+            className={cn(
+              "group relative flex min-h-[46px] w-full flex-col items-center justify-center gap-1 rounded-2xl py-1.5 transition-colors cursor-pointer",
+              isItemActive(settingsItem)
+                ? "text-[#258cf4] bg-[#258cf4]/10"
+                : "text-slate-400 hover:bg-white/5 hover:text-white"
+            )}
+          >
+            <Settings className="w-4 h-4 shrink-0" />
+            <span className="text-[9px] font-bold tracking-tight text-center leading-none">
+              Settings
+            </span>
+          </Link>
 
           {/* User Button Sign-out trigger */}
           <div className="flex items-center justify-center pt-1 pb-1">

@@ -20,7 +20,7 @@ export default clerkMiddleware(async (auth, req) => {
     return NextResponse.redirect(new URL("/sign-in", req.url));
   }
   if (pathname === "/signup") {
-    return NextResponse.redirect(new URL("/sign-up", req.url));
+    return NextResponse.redirect(new URL("/register", req.url));
   }
 
   // Strictly block unauthenticated API calls with JSON 401

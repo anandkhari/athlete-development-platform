@@ -1,10 +1,8 @@
 import { ImageResponse } from "next/og";
 import { getAdminSupabase } from "@/lib/server/authContext";
+import { resolvePlayerUuid } from "@/lib/server/resolvePlayerId";
 
 export const runtime = "nodejs";
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function computeAge(dob) {
   if (!dob) return null;
@@ -66,21 +64,23 @@ export async function GET(_request, { params }) {
   let ovr = null;
   let institutionName = "Little India Public School";
 
-  if (playerId && UUID_REGEX.test(playerId)) {
+  if (playerId) {
     try {
       const supabase = getAdminSupabase();
-      const [{ data: player }, { data: assessRows }] = await Promise.all([
-        supabase
-          .from("players")
-          .select("name, primary_sport, position, date_of_birth, grade_class, institutions(name)")
-          .eq("id", playerId)
-          .maybeSingle(),
-        supabase
-          .from("assessment_results")
-          .select("metric_value, recorded_at, assessment_parameters!inner(code)")
-          .eq("player_id", playerId)
-          .order("recorded_at", { ascending: false }),
-      ]);
+      const resolvedId = await resolvePlayerUuid(supabase, playerId);
+      if (resolvedId) {
+        const [{ data: player }, { data: assessRows }] = await Promise.all([
+          supabase
+            .from("players")
+            .select("name, primary_sport, position, date_of_birth, grade_class, institutions(name)")
+            .eq("id", resolvedId)
+            .maybeSingle(),
+          supabase
+            .from("assessment_results")
+            .select("metric_value, recorded_at, assessment_parameters!inner(code)")
+            .eq("player_id", resolvedId)
+            .order("recorded_at", { ascending: false }),
+        ]);
 
       if (player) {
         name = player.name || name;
@@ -119,6 +119,7 @@ export async function GET(_request, { params }) {
 
       if (pillars.length > 0) {
         ovr = Math.round(pillars.reduce((s, v) => s + v, 0) / pillars.length);
+      }
       }
     } catch {
       // Fall back gracefully to branded academy OG card

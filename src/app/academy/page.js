@@ -55,6 +55,12 @@ function SportIcon({ sport, className = "w-4 h-4" }) {
 
 export default function LipsAcademyLandingPage() {
   const [featuredAthletes, setFeaturedAthletes] = useState([]);
+  const [programmeTab, setProgrammeTab] = useState("all"); // 'all' | 'scholarship' | 'standard'
+  const [programmeCounts, setProgrammeCounts] = useState({
+    all: 0,
+    scholarship: 0,
+    standard: 0,
+  });
   const [sportCounts, setSportCounts] = useState({
     football: 0,
     swimming: 0,
@@ -64,24 +70,34 @@ export default function LipsAcademyLandingPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadFeatured() {
+      setLoading(true);
       try {
-        const res = await fetch("/api/athletes?limit=6");
-        if (res.ok) {
+        const res = await fetch(
+          `/api/athletes?limit=6&programme=${encodeURIComponent(programmeTab)}`
+        );
+        if (res.ok && !cancelled) {
           const json = await res.json();
           setFeaturedAthletes(json.athletes || []);
           if (json.filterCounts?.sport) {
             setSportCounts(json.filterCounts.sport);
           }
+          if (json.filterCounts?.programme) {
+            setProgrammeCounts(json.filterCounts.programme);
+          }
         }
       } catch (err) {
         console.error("Failed to load featured athletes:", err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     loadFeatured();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [programmeTab]);
 
   const sportsShowcase = [
     {
@@ -351,8 +367,8 @@ export default function LipsAcademyLandingPage() {
           />
 
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            {/* Header Row */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10 sm:mb-12">
+            {/* Header Row + Quick Batch Switcher */}
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 sm:mb-10">
               <div className="space-y-3">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/8 border border-white/12">
                   <Sparkles className="w-3.5 h-3.5 text-[#f1b719]" />
@@ -369,13 +385,41 @@ export default function LipsAcademyLandingPage() {
                 </p>
               </div>
 
-              <Link
-                href="/athletes"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-white/15 hover:border-[#05b292] bg-white/5 hover:bg-[#05b292]/15 text-white text-xs font-bold transition-all shadow-sm w-fit"
-              >
-                <span>Explore All Athletes</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#05bfa5]" />
-              </Link>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                {/* Batch Filter Switcher: All / Scholarship / Standard Batch */}
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/8 border border-white/12 w-fit">
+                  {[
+                    { key: "all", label: "All", count: programmeCounts.all },
+                    { key: "scholarship", label: "Scholarship", count: programmeCounts.scholarship },
+                    { key: "standard", label: "Standard", count: programmeCounts.standard },
+                  ].map((tab) => {
+                    const active = programmeTab === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setProgrammeTab(tab.key)}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                          active
+                            ? "bg-[#05b292] text-[#061523] font-black shadow-sm"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        {tab.label}
+                        {tab.count > 0 ? ` (${tab.count})` : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <Link
+                  href={`/athletes${programmeTab !== "all" ? `?programme=${programmeTab}` : ""}`}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-white/15 hover:border-[#05b292] bg-white/5 hover:bg-[#05b292]/15 text-white text-xs font-bold transition-all shadow-sm w-fit"
+                >
+                  <span>Explore All Athletes</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#05bfa5]" />
+                </Link>
+              </div>
             </div>
 
             {/* 6 FIFA Cards Grid with Shimmer Loading Skeletons */}

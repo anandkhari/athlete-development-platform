@@ -10,9 +10,9 @@ const poppins = Poppins({
 });
 
 export const metadata = {
-  title: "LIPS Sports Tracker — Athlete Development & Management",
+  title: "LIPS Sports Academy — Little India Public School",
   description:
-    "Comprehensive athletic development, training metrics, attendance, and sports management for Little India Public School.",
+    "Official Sports Academy & Athlete Development Portal of Little India Public School, Mongam, Malappuram, Kerala.",
 };
 
 export default function RootLayout({ children }) {

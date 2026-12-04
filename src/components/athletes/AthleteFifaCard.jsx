@@ -3,6 +3,7 @@
 import React, { useId } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { getPlayerProfileUrl } from "@/lib/playerSlug";
 
 /**
  * Dynamically computes the 6 FIFA/PES card stats (0-99) and Overall Rating
@@ -263,7 +264,7 @@ export default function AthleteFifaCard({ athlete, className }) {
   const swimStats = isSwimming ? [...leftStats, ...rightStats] : [];
   const positionBadge = getPositionLabel(athlete);
 
-  const profileUrl = `/player/${athlete.id || "1"}`;
+  const profileUrl = getPlayerProfileUrl(athlete);
   const clipId = `fut-shield-clip-${uid}`;
   const boundsClipId = `fut-bounds-clip-${uid}`;
 

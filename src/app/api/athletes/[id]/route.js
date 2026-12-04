@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/server/authContext";
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { resolvePlayerUuid } from "@/lib/server/resolvePlayerId";
 
 function computeAge(dob) {
   if (!dob) return null;
@@ -64,13 +62,14 @@ function toNum(v) {
 export async function GET(_request, { params }) {
   try {
     const resolvedParams = await params;
-    const playerId = resolvedParams?.id;
-
-    if (!playerId || !UUID_REGEX.test(playerId)) {
-      return NextResponse.json({ error: "Invalid athlete ID." }, { status: 400 });
-    }
+    const rawParam = resolvedParams?.id;
 
     const supabase = getAdminSupabase();
+    const playerId = await resolvePlayerUuid(supabase, rawParam);
+
+    if (!playerId) {
+      return NextResponse.json({ error: "Athlete not found." }, { status: 404 });
+    }
 
     // Fetch strictly public-safe athlete profile fields + assessment results + physical benchmarks
     const [

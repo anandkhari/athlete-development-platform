@@ -28,6 +28,7 @@ import {
   Dumbbell,
 } from "lucide-react";
 import { generateAndShareStoryPoster } from "@/lib/storyCardGenerator";
+import { getPlayerProfileUrl } from "@/lib/playerSlug";
 
 function SportBadgeIcon({ sportKey, className = "w-3.5 h-3.5" }) {
   if (sportKey === "swimming") {
@@ -211,7 +212,15 @@ export default function AthletePassportPage() {
   }, [playerId]);
 
   const handleShare = async () => {
-    const url = typeof window !== "undefined" ? window.location.href : "";
+    const canonicalPath = data?.athlete
+      ? getPlayerProfileUrl(data.athlete)
+      : "";
+    const url =
+      typeof window !== "undefined"
+        ? canonicalPath
+          ? `${window.location.origin}${canonicalPath}`
+          : window.location.href
+        : "";
     const playerName = data?.athlete?.name || "our student athlete";
     const sportLabel = data?.athlete?.sport_label || "Sports";
     const title = `${playerName} — Athlete Passport | LIPS Sports Academy`;
