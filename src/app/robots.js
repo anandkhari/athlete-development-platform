@@ -19,6 +19,7 @@ export default function robots() {
           "/admin/",
           "/coach/",
           "/super-admin/",
+          "/management",
           "/api/",
           "/sign-in",
           "/sign-up",

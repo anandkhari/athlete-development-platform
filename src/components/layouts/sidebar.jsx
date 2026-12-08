@@ -10,6 +10,7 @@ import {
   UserPlus,
   UserCheck,
   Receipt,
+  CalendarCheck,
   Wallet,
   Trophy,
   BarChart3,
@@ -107,6 +108,11 @@ const navItems = [
     name: "Programs",
     href: "/admin/sessions",
     icon: Trophy,
+  },
+  {
+    name: "Attendance",
+    href: "/admin/attendance",
+    icon: CalendarCheck,
   },
   {
     name: "Coaches",

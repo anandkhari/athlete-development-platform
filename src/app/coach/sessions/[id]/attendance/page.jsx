@@ -1,4 +1,5 @@
 "use client";
+import { useSessionsBase } from "@/lib/useSessionsBase";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { 
@@ -30,6 +31,7 @@ function normalizeSport(s) {
 
 export default function AttendanceLogging() {
   const router = useRouter();
+  const sessionsBase = useSessionsBase();
   const params = useParams();
   const sessionId = params.id;
 
@@ -197,7 +199,7 @@ export default function AttendanceLogging() {
         throw new Error(`Server returned HTTP ${res.status}`);
       }
 
-      router.push(`/coach/sessions/${sessionId}`);
+      router.push(`${sessionsBase}/${sessionId}`);
     } catch (err) {
       console.error("Attendance save failed:", err);
       setErrorMessage(`Save failed: ${err.message || "Please check network connection"}`);
@@ -220,14 +222,14 @@ export default function AttendanceLogging() {
       <div className="mb-6">
         <div className="flex items-center justify-between mb-4">
           <Link
-            href={`/coach/sessions/${sessionId}`}
+            href={`${sessionsBase}/${sessionId}`}
             className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Session Overview
           </Link>
 
           <Link
-            href={`/coach/sessions/${sessionId}/log`}
+            href={`${sessionsBase}/${sessionId}/log`}
             className="text-xs font-bold text-emerald-600 hover:text-emerald-700 hover:underline"
           >
             Skill Assessments (Optional) →

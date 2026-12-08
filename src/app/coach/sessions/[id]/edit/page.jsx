@@ -1,4 +1,5 @@
 "use client";
+import { useSessionsBase } from "@/lib/useSessionsBase";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -22,6 +23,7 @@ const SPORT_OPTIONS = [
 export default function EditSessionPage() {
   const params = useParams();
   const router = useRouter();
+  const sessionsBase = useSessionsBase();
   const sessionId = params.id;
 
   const [isLoading, setIsLoading] = useState(true);
@@ -220,7 +222,7 @@ export default function EditSessionPage() {
       }
 
       // Return to session details
-      router.push(`/coach/sessions/${sessionId}`);
+      router.push(`${sessionsBase}/${sessionId}`);
     } catch (err) {
       console.error("Save edit failed:", err);
       setErrorMessage(err.message || "Failed to save session changes.");
@@ -242,7 +244,7 @@ export default function EditSessionPage() {
       {/* Top Header */}
       <div className="flex items-center justify-between gap-4 mb-6">
         <Link
-          href={`/coach/sessions/${sessionId}`}
+          href={`${sessionsBase}/${sessionId}`}
           className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Session Overview
@@ -564,7 +566,7 @@ export default function EditSessionPage() {
             {/* Save Buttons */}
             <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
               <Link
-                href={`/coach/sessions/${sessionId}`}
+                href={`${sessionsBase}/${sessionId}`}
                 className="px-5 py-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold transition-all cursor-pointer"
               >
                 Cancel

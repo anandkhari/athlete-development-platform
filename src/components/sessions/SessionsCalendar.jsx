@@ -1,4 +1,5 @@
 "use client";
+import { useSessionsBase } from "@/lib/useSessionsBase";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
@@ -126,6 +127,7 @@ function formatSessionTime(sess) {
 }
 
 export default function SessionsCalendar() {
+  const sessionsBase = useSessionsBase();
   const [sessions, setSessions] = useState([]);
   const [meta, setMeta] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -517,7 +519,7 @@ export default function SessionsCalendar() {
 
         <div className="flex items-center gap-3 self-start sm:self-auto">
           <Link
-            href={`/coach/sessions/new?date=${selectedDateStr || todayStr}&sport=${sportFilter !== "all" ? sportFilter : "football"}`}
+            href={`${sessionsBase}/new?date=${selectedDateStr || todayStr}&sport=${sportFilter !== "all" ? sportFilter : "football"}`}
             className="inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 bg-[#1677F2] hover:bg-[#1264cb] text-white text-xs sm:text-sm font-bold rounded-2xl transition-all shadow-sm shadow-[#1677F2]/20 cursor-pointer active:scale-95"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -1019,21 +1021,21 @@ export default function SessionsCalendar() {
                         <td className="py-4 px-4 sm:px-6 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
                             <Link
-                              href={`/coach/sessions/${sess.id}/attendance`}
+                              href={`${sessionsBase}/${sess.id}/attendance`}
                               className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition-colors cursor-pointer text-xs"
                               title="Mark Attendance"
                             >
                               Attendance
                             </Link>
                             <Link
-                              href={`/coach/sessions/${sess.id}`}
+                              href={`${sessionsBase}/${sess.id}`}
                               className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-lg transition-colors cursor-pointer text-xs"
                               title="View Roster"
                             >
                               Roster
                             </Link>
                             <Link
-                              href={`/coach/sessions/${sess.id}/edit`}
+                              href={`${sessionsBase}/${sess.id}/edit`}
                               className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                               title="Edit Session"
                             >
@@ -1102,7 +1104,7 @@ export default function SessionsCalendar() {
 
               <div className="flex items-center gap-2">
                 <Link
-                  href={`/coach/sessions/new?date=${selectedDateStr}&sport=${sportFilter !== "all" ? sportFilter : "football"}`}
+                  href={`${sessionsBase}/new?date=${selectedDateStr}&sport=${sportFilter !== "all" ? sportFilter : "football"}`}
                   onClick={() => setIsModalOpen(false)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#1677F2] hover:bg-[#1264cb] text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
                 >
@@ -1167,7 +1169,7 @@ export default function SessionsCalendar() {
 
                         <div className="flex items-center gap-1.5">
                           <Link
-                            href={`/coach/sessions/${sess.id}/edit`}
+                            href={`${sessionsBase}/${sess.id}/edit`}
                             onClick={() => setIsModalOpen(false)}
                             className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                             title="Edit Session"
@@ -1221,7 +1223,7 @@ export default function SessionsCalendar() {
 
                         <div className="flex items-center gap-2">
                           <Link
-                            href={`/coach/sessions/${sess.id}/attendance`}
+                            href={`${sessionsBase}/${sess.id}/attendance`}
                             onClick={() => setIsModalOpen(false)}
                             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1"
                           >
@@ -1229,7 +1231,7 @@ export default function SessionsCalendar() {
                           </Link>
 
                           <Link
-                            href={`/coach/sessions/${sess.id}`}
+                            href={`${sessionsBase}/${sess.id}`}
                             onClick={() => setIsModalOpen(false)}
                             className="px-3.5 py-1.5 bg-[#1677F2] hover:bg-[#1264cb] text-white font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1 shadow-xs"
                           >
@@ -1249,7 +1251,7 @@ export default function SessionsCalendar() {
                     There are currently no training sessions logged for {formattedSelectedDate}.
                   </p>
                   <Link
-                    href={`/coach/sessions/new?date=${selectedDateStr}&sport=${sportFilter !== "all" ? sportFilter : "football"}`}
+                    href={`${sessionsBase}/new?date=${selectedDateStr}&sport=${sportFilter !== "all" ? sportFilter : "football"}`}
                     onClick={() => setIsModalOpen(false)}
                     className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#1677F2] hover:bg-[#1264cb] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
                   >

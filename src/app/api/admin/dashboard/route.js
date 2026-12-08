@@ -127,13 +127,19 @@ export async function GET(request) {
     const allSessionIds = allSessions.map((s) => s.id);
     let allAttendance = [];
     if (allSessionIds.length > 0) {
-      const { data: attData, error: attErr } = await supabase
-        .from("session_attendance")
-        .select("id, session_id, player_id, present, created_at")
-        .in("session_id", allSessionIds);
+      // Supabase caps responses at 1000 rows by default, so page through all records
+      const PAGE = 1000;
+      for (let from = 0; ; from += PAGE) {
+        const { data: attData, error: attErr } = await supabase
+          .from("session_attendance")
+          .select("id, session_id, player_id, present, created_at")
+          .in("session_id", allSessionIds)
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
 
-      if (!attErr && attData) {
-        allAttendance = attData;
+        if (attErr || !attData) break;
+        allAttendance = allAttendance.concat(attData);
+        if (attData.length < PAGE) break;
       }
     }
 

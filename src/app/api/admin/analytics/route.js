@@ -172,15 +172,22 @@ export async function GET(request) {
       }
     });
 
-    // 4. Fetch Session Attendance for all sessions
+    // 4. Fetch Session Attendance for all sessions (paginated to bypass Supabase 1,000-row cap)
     const sessionIds = allSessions.map((s) => s.id);
     let allAttendance = [];
     if (sessionIds.length > 0) {
-      const { data: attData } = await supabase
-        .from("session_attendance")
-        .select("id, session_id, player_id, present")
-        .in("session_id", sessionIds);
-      allAttendance = attData || [];
+      const PAGE = 1000;
+      for (let from = 0; ; from += PAGE) {
+        const { data: attData, error: attErr } = await supabase
+          .from("session_attendance")
+          .select("id, session_id, player_id, present")
+          .in("session_id", sessionIds)
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (attErr || !attData) break;
+        allAttendance = allAttendance.concat(attData);
+        if (attData.length < PAGE) break;
+      }
     }
 
     const attBySession = new Map();

@@ -1,4 +1,5 @@
 "use client";
+import { useSessionsBase } from "@/lib/useSessionsBase";
 
 import React, { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -71,6 +72,7 @@ const IconFootprints = ({ className }) => (
 export default function SessionLogging() {
   const params = useParams();
   const router = useRouter();
+  const sessionsBase = useSessionsBase();
   const sessionId = params.id;
   
   const supabase = createBrowserClient(
@@ -248,7 +250,7 @@ export default function SessionLogging() {
       {/* Top Navigation */}
       <div className="mb-4">
         <button
-          onClick={() => router.push(`/coach/sessions/${sessionId}`)}
+          onClick={() => router.push(`${sessionsBase}/${sessionId}`)}
           className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
         >
           <span className="mr-1">←</span> Back to Session Overview
@@ -351,14 +353,14 @@ export default function SessionLogging() {
       {/* Sticky Bottom Actions */}
       <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 px-4 lg:px-8 z-10 shadow-md">
         <button 
-          onClick={() => router.push(`/coach/sessions/${sessionId}`)}
+          onClick={() => router.push(`${sessionsBase}/${sessionId}`)}
           className="w-full sm:w-auto px-6 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold transition-all cursor-pointer"
         >
           Finish & Return to Session
         </button>
 
         <button 
-          onClick={() => router.push(`/coach/sessions/${sessionId}/qualitative`)}
+          onClick={() => router.push(`${sessionsBase}/${sessionId}/qualitative`)}
           className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white px-8 py-3 rounded-xl text-sm font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
         >
           Proceed to Qualitative Ratings <IconArrowRight className="w-4 h-4" />

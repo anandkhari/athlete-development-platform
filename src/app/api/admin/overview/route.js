@@ -91,12 +91,20 @@ export async function GET(request) {
 
     if (totalSessions > 0) {
       const sessionIds = sessionList.map((s) => s.id);
-      const { data: attendance } = await supabase
-        .from("session_attendance")
-        .select("id, present")
-        .in("session_id", sessionIds);
+      let attendance = [];
+      for (let from = 0; ; from += 1000) {
+        const { data } = await supabase
+          .from("session_attendance")
+          .select("id, present")
+          .in("session_id", sessionIds)
+          .order("id", { ascending: true })
+          .range(from, from + 999);
+        if (!data) break;
+        attendance = attendance.concat(data);
+        if (data.length < 1000) break;
+      }
 
-      if (attendance && attendance.length > 0) {
+      if (attendance.length > 0) {
         totalAttendanceRecords = attendance.length;
         presentAttendanceRecords = attendance.filter((a) => a.present).length;
         averageAttendance = Math.round((presentAttendanceRecords / totalAttendanceRecords) * 100);

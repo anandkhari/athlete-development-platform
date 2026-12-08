@@ -1,4 +1,5 @@
 "use client";
+import { useSessionsBase } from "@/lib/useSessionsBase";
 
 import React, { useState, useEffect } from "react";
 import { CheckCircle2, ChevronDown, Save, Brain, Zap, Target, ShieldAlert, ArrowRight, Loader2 } from "lucide-react";
@@ -16,6 +17,7 @@ const qualitativeMetrics = [
 
 export default function QualitativeLogging() {
   const router = useRouter();
+  const sessionsBase = useSessionsBase();
   const params = useParams();
   const sessionId = params.id;
 
@@ -302,14 +304,14 @@ export default function QualitativeLogging() {
       {/* Final Action Bar */}
       <div className="mt-8 max-w-3xl flex flex-col sm:flex-row items-center justify-between gap-3">
         <button
-          onClick={() => router.push(`/coach/sessions/${sessionId}/log`)}
+          onClick={() => router.push(`${sessionsBase}/${sessionId}/log`)}
           className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition-all cursor-pointer"
         >
           ← Back to Technical Skills
         </button>
 
         <button
-          onClick={() => router.push(`/coach/sessions/${sessionId}`)}
+          onClick={() => router.push(`${sessionsBase}/${sessionId}`)}
           className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
         >
           Finish Assessments & Return to Session <ArrowRight className="w-4 h-4" />

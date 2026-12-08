@@ -1,4 +1,5 @@
 "use client";
+import { useSessionsBase } from "@/lib/useSessionsBase";
 
 import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 export default function SessionDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const sessionsBase = useSessionsBase();
   const sessionId = params.id;
 
   const supabase = createBrowserClient(
@@ -88,7 +90,7 @@ export default function SessionDetailPage() {
             The requested training session ID could not be located in the database.
           </p>
           <Link
-            href="/coach/sessions"
+            href={sessionsBase}
             className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500 text-white rounded-xl text-xs font-bold"
           >
             <ArrowLeft className="w-4 h-4" /> Return to Session History
@@ -108,7 +110,7 @@ export default function SessionDetailPage() {
       {/* Top Navigation */}
       <div className="flex items-center justify-between gap-4 mb-6">
         <Link
-          href="/coach/sessions"
+          href={sessionsBase}
           className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors"
         >
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Session History
@@ -116,21 +118,21 @@ export default function SessionDetailPage() {
 
         <div className="flex items-center gap-2">
           <Link
-            href={`/coach/sessions/${sessionId}/attendance`}
+            href={`${sessionsBase}/${sessionId}/attendance`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold rounded-xl border border-emerald-200 shadow-2xs transition-all"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Mark Attendance
           </Link>
 
           <Link
-            href={`/coach/sessions/${sessionId}/edit`}
+            href={`${sessionsBase}/${sessionId}/edit`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition-all"
           >
             <Edit3 className="w-3.5 h-3.5 text-slate-500" /> Edit Session & Roster
           </Link>
 
           <Link
-            href={`/coach/sessions/${sessionId}/log`}
+            href={`${sessionsBase}/${sessionId}/log`}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
           >
             <Activity className="w-3.5 h-3.5" />

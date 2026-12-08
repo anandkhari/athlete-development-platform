@@ -1,4 +1,5 @@
 "use client";
+import { useSessionsBase } from "@/lib/useSessionsBase";
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { 
@@ -21,6 +22,7 @@ const SPORT_OPTIONS = [
 
 function CreateSessionForm() {
   const router = useRouter();
+  const sessionsBase = useSessionsBase();
   const searchParams = useSearchParams();
 
   const queryDate = searchParams?.get("date");
@@ -228,12 +230,12 @@ function CreateSessionForm() {
       const createdSessionId = json.data?.id;
 
       if (redirectTarget === "assess") {
-        router.push(`/coach/sessions/${createdSessionId}/log`);
+        router.push(`${sessionsBase}/${createdSessionId}/log`);
       } else if (redirectTarget === "details") {
-        router.push(`/coach/sessions/${createdSessionId}`);
+        router.push(`${sessionsBase}/${createdSessionId}`);
       } else {
         // Return to the calendar and show the new session on the correct date
-        router.push("/coach/sessions");
+        router.push(sessionsBase);
       }
     } catch (err) {
       console.error("Save session failed:", err);
@@ -257,7 +259,7 @@ function CreateSessionForm() {
     <div className="flex-1 p-4 sm:p-8 bg-slate-50 min-h-screen font-sans pb-24">
       {/* Header */}
       <Link
-        href="/coach/sessions"
+        href={sessionsBase}
         className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 mb-6 transition-colors"
       >
         <ArrowLeft className="w-4 h-4 mr-2" /> Back to Sessions

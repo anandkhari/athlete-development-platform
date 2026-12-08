@@ -106,20 +106,30 @@ export async function GET(request) {
 
     const sessionList = sessions || [];
 
-    // Parallel fetch attendance summaries for all sessions to enrich calendar cards
+    // Parallel fetch attendance summaries for all sessions to enrich calendar cards (paginated past 1,000-row cap)
     let attendanceMap = {};
     if (sessionList.length > 0) {
       const sessionIds = sessionList.map((s) => s.id);
-      const { data: allAtt } = await supabase
-        .from("session_attendance")
-        .select(`
-          session_id,
-          present,
-          players (primary_sport, tags)
-        `)
-        .in("session_id", sessionIds);
+      let allAtt = [];
+      const PAGE = 1000;
+      for (let from = 0; ; from += PAGE) {
+        const { data: attPage, error: attErr } = await supabase
+          .from("session_attendance")
+          .select(`
+            id,
+            session_id,
+            present,
+            players (primary_sport, tags)
+          `)
+          .in("session_id", sessionIds)
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (attErr || !attPage) break;
+        allAtt = allAtt.concat(attPage);
+        if (attPage.length < PAGE) break;
+      }
 
-      (allAtt || []).forEach((row) => {
+      allAtt.forEach((row) => {
         if (!attendanceMap[row.session_id]) {
           attendanceMap[row.session_id] = {
             total: 0,
