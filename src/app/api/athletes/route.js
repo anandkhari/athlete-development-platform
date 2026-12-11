@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { buildSwimmingCardSummary } from "@/lib/swimmingMetrics";
 
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -118,49 +119,81 @@ export async function GET(request) {
 
     const supabase = getAdminClient();
 
-    // Fetch strictly real active players and real card assessment results from Supabase
-    const [{ data: dbPlayers, error: pErr }, { data: cardResults }] = await Promise.all([
-      supabase
-        .from("players")
-        .select(
-          "id, name, jersey_number, position, primary_sport, grade_class, gender, date_of_birth, photo_url, tags"
-        )
-        .eq("school_id", schoolId)
-        .eq("status", "active")
-        .order("name", { ascending: true }),
-      supabase
-        .from("assessment_results")
-        .select("player_id, metric_value, recorded_at, assessment_parameters!inner(code)")
-        .in("assessment_parameters.code", [
-          "dribbling",
-          "passing",
-          "speed",
-          "stamina",
-          "tackle",
-          "ball_control",
-          "shoot",
-          "strength",
-          "acceleration",
-          "breath_hold",
-        ])
-        .order("recorded_at", { ascending: false }),
-    ]);
+    // Fetch strictly real active players from Supabase
+    const { data: dbPlayers, error: pErr } = await supabase
+      .from("players")
+      .select(
+        "id, name, jersey_number, position, primary_sport, grade_class, gender, date_of_birth, photo_url, tags"
+      )
+      .eq("school_id", schoolId)
+      .eq("status", "active")
+      .order("name", { ascending: true });
 
     if (pErr) {
       return NextResponse.json({ error: pErr.message }, { status: 500 });
     }
 
-    // Group latest raw 1-10 parameters by player_id (rows are sorted newest -> oldest)
+    // Fetch all card assessment results (paginated past Supabase's 1,000-row cap)
+    const cardResults = [];
+    const CARD_CODES = [
+      "dribbling",
+      "passing",
+      "speed",
+      "stamina",
+      "tackle",
+      "ball_control",
+      "shoot",
+      "strength",
+      "acceleration",
+      "breath_hold",
+      "swim_speed_sec",
+      "swim_stamina_m",
+      "swim_breath_hold_sec",
+    ];
+    for (let from = 0; ; from += 1000) {
+      const { data: pageRows, error: resErr } = await supabase
+        .from("assessment_results")
+        .select("id, player_id, metric_value, recorded_at, assessment_parameters!inner(code)")
+        .in("assessment_parameters.code", CARD_CODES)
+        .order("recorded_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, from + 999);
+      if (resErr || !pageRows) break;
+      cardResults.push(...pageRows);
+      if (pageRows.length < 1000) break;
+    }
+
+    // Group latest raw 1-10 parameters AND Old-vs-New swimming history by player_id (sorted newest -> oldest)
     const rawByPlayerId = new Map();
+    const swimHistByPlayerId = new Map();
+    const SWIM_UNIT_CODES = new Set(["swim_speed_sec", "swim_stamina_m", "swim_breath_hold_sec"]);
+
     (cardResults || []).forEach((row) => {
       const code = row.assessment_parameters?.code;
       if (!code || row.metric_value === null || row.metric_value === undefined) return;
+      const val = Number(row.metric_value);
+
+      if (SWIM_UNIT_CODES.has(code)) {
+        if (!swimHistByPlayerId.has(row.player_id)) {
+          swimHistByPlayerId.set(row.player_id, {
+            swim_speed_sec: [],
+            swim_stamina_m: [],
+            swim_breath_hold_sec: [],
+          });
+        }
+        const h = swimHistByPlayerId.get(row.player_id);
+        if (h[code].length < 2) {
+          h[code].push({ value: val, recorded_at: row.recorded_at });
+        }
+        return;
+      }
+
       if (!rawByPlayerId.has(row.player_id)) {
         rawByPlayerId.set(row.player_id, {});
       }
       const existing = rawByPlayerId.get(row.player_id);
       if (existing[code] === undefined) {
-        existing[code] = Number(row.metric_value);
+        existing[code] = val;
       }
     });
 
@@ -172,9 +205,10 @@ export async function GET(request) {
       return "football";
     };
 
-    // Include ALL active Football students (both Scholarship & Standard/Academy batches)
+    // Include ALL active Football & Swimming students (Scholarship + Standard Batches)
     const allSchoolPlayers = (dbPlayers || []).filter((p) => {
-      return normalizeSportKey(p.primary_sport) === "football";
+      const sp = normalizeSportKey(p.primary_sport);
+      return sp === "football" || sp === "swimming";
     });
 
     const getSportLabel = (sp) => {
@@ -184,7 +218,7 @@ export async function GET(request) {
       return "Football";
     };
 
-    // Map ALL real active Football athletes (Scholarship + Standard Batch) from Supabase
+    // Map ALL real active Football & Swimming athletes from Supabase
     const mappedPlayers = allSchoolPlayers.map((p) => {
       const sp = normalizeSportKey(p.primary_sport);
       const tags = Array.isArray(p.tags)
@@ -199,6 +233,35 @@ export async function GET(request) {
       const computed = computeCardStatsFromRaw(rawStats);
       const ageCategory = deriveAgeCategory(p.grade_class, p.date_of_birth);
 
+      let swimRecords = null;
+      let swimSummary = null;
+      if (sp === "swimming") {
+        const h = swimHistByPlayerId.get(p.id);
+        if (h) {
+          swimRecords = {
+            speed: {
+              latest: h.swim_speed_sec[0]?.value ?? null,
+              previous: h.swim_speed_sec[1]?.value ?? null,
+            },
+            stamina: {
+              latest: h.swim_stamina_m[0]?.value ?? null,
+              previous: h.swim_stamina_m[1]?.value ?? null,
+            },
+            breath_hold: {
+              latest: h.swim_breath_hold_sec[0]?.value ?? null,
+              previous: h.swim_breath_hold_sec[1]?.value ?? null,
+            },
+          };
+          swimSummary = buildSwimmingCardSummary(swimRecords);
+        }
+      }
+
+      const finalRating = swimSummary?.ovr ?? computed.rating;
+      const finalNumericRating =
+        swimSummary?.ovr !== null && swimSummary?.ovr !== undefined
+          ? swimSummary.ovr
+          : computed.numericRating;
+
       return {
         id: p.id,
         name: p.name,
@@ -209,13 +272,14 @@ export async function GET(request) {
         is_scholarship: isScholarship,
         grade_class: p.grade_class || null,
         position: p.position || null,
-        rating: computed.rating,
-        numericRating: computed.numericRating,
+        rating: finalRating,
+        numericRating: finalNumericRating,
         age_category: ageCategory,
         gender: g,
         jersey_number: p.jersey_number || null,
         photo_url: p.photo_url || null,
         raw_stats: rawStats,
+        swim_records: swimRecords,
         stats: computed.stats,
       };
     });
@@ -273,8 +337,8 @@ export async function GET(request) {
     } else {
       // Sort evaluated players by rating descending first, then unevaluated players alphabetically
       filtered.sort((a, b) => {
-        const aHasStats = Boolean(a.raw_stats);
-        const bHasStats = Boolean(b.raw_stats);
+        const aHasStats = Boolean(a.raw_stats || a.swim_records);
+        const bHasStats = Boolean(b.raw_stats || b.swim_records);
         if (aHasStats !== bHasStats) {
           return aHasStats ? -1 : 1;
         }

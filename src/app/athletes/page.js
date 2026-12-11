@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -28,7 +28,7 @@ function AthletesDirectoryContent() {
 
   // Read initial params
   const initialProgramme = searchParams.get("programme") || "all";
-  const initialSport = "football";
+  const initialSport = searchParams.get("sport") || "all";
   const initialAge = searchParams.get("age") || "all";
   const initialGender = searchParams.get("gender") || "all";
   const initialSearch = searchParams.get("search") || "";
@@ -63,41 +63,44 @@ function AthletesDirectoryContent() {
   const [loading, setLoading] = useState(true);
 
   // Fetch athletes
-  const loadAthletes = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set("programme", programmeFilter);
-      if (sportFilter !== "all") params.set("sport", sportFilter);
-      if (ageFilter !== "all") params.set("age", ageFilter);
-      if (genderFilter !== "all") params.set("gender", genderFilter);
-      if (searchQuery.trim()) params.set("search", searchQuery.trim());
-      if (sortOption) params.set("sort", sortOption);
-      params.set("page", String(currentPage));
-      params.set("limit", "8");
-
-      const res = await fetch(`/api/athletes?${params.toString()}`);
-      if (res.ok) {
-        const json = await res.json();
-        setAthletes(json.athletes || []);
-        if (json.pagination) setPagination(json.pagination);
-        if (json.filterCounts) setFilterCounts(json.filterCounts);
-      }
-    } catch (err) {
-      console.error("Failed to load athletes:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [programmeFilter, sportFilter, ageFilter, genderFilter, searchQuery, sortOption, currentPage]);
-
   useEffect(() => {
-    loadAthletes();
-  }, [loadAthletes]);
+    let active = true;
+    const params = new URLSearchParams();
+    params.set("programme", programmeFilter);
+    if (sportFilter !== "all") params.set("sport", sportFilter);
+    if (ageFilter !== "all") params.set("age", ageFilter);
+    if (genderFilter !== "all") params.set("gender", genderFilter);
+    if (searchQuery.trim()) params.set("search", searchQuery.trim());
+    if (sortOption) params.set("sort", sortOption);
+    params.set("page", String(currentPage));
+    params.set("limit", "8");
+
+    (async () => {
+      if (active) setLoading(true);
+      try {
+        const res = await fetch(`/api/athletes?${params.toString()}`);
+        if (res.ok && active) {
+          const json = await res.json();
+          setAthletes(json.athletes || []);
+          if (json.pagination) setPagination(json.pagination);
+          if (json.filterCounts) setFilterCounts(json.filterCounts);
+        }
+      } catch (err) {
+        console.error("Failed to load athletes:", err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [programmeFilter, sportFilter, ageFilter, genderFilter, searchQuery, sortOption, currentPage]);
 
   // Clear all filters
   const handleClearFilters = () => {
     setProgrammeFilter("all");
-    setSportFilter("football");
+    setSportFilter("all");
     setAgeFilter("all");
     setGenderFilter("all");
     setSearchQuery("");
@@ -242,7 +245,9 @@ function AthletesDirectoryContent() {
                   {sportOpen && (
                     <div className="space-y-1 pt-1">
                       {[
+                        { key: "all", label: "All Sports", count: filterCounts.sport?.all ?? 0 },
                         { key: "football", label: "Football", count: filterCounts.sport?.football ?? 0 },
+                        { key: "swimming", label: "Swimming", count: filterCounts.sport?.swimming ?? 0 },
                       ].map((item) => {
                         const active = sportFilter === item.key;
                         return (
@@ -474,8 +479,36 @@ function AthletesDirectoryContent() {
                   </div>
                 </div>
 
-                {/* Mobile-Only Quick Filter Chips (Programme + Age + Gender in 1 Horizontal Scroll Row) */}
+                {/* Mobile-Only Quick Filter Chips (Sport + Programme + Age + Gender in 1 Horizontal Scroll Row) */}
                 <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                  {[
+                    { key: "all", label: "All Sports" },
+                    { key: "football", label: "Football" },
+                    { key: "swimming", label: "Swimming" },
+                  ].map((sp) => {
+                    const active = sportFilter === sp.key;
+                    return (
+                      <button
+                        key={sp.key}
+                        type="button"
+                        onClick={() => {
+                          setSportFilter(sp.key);
+                          setCurrentPage(1);
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors shrink-0 cursor-pointer",
+                          active
+                            ? "bg-[#0284c7] text-white border-[#0284c7]"
+                            : "bg-white text-slate-700 border-slate-200"
+                        )}
+                      >
+                        {sp.label}
+                      </button>
+                    );
+                  })}
+
+                  <span className="h-4 w-px bg-slate-300 shrink-0 mx-0.5" />
+
                   {[
                     { key: "all", label: "All Batches" },
                     { key: "scholarship", label: "Scholarship" },

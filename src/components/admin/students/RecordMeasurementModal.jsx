@@ -18,6 +18,14 @@ import {
   Trophy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  swimSpeedSecToCardScore,
+  swimStaminaMetersToCardScore,
+  swimBreathSecToCardScore,
+  formatSwimSec,
+  formatSwimMeters,
+  parseSwimTimeToSeconds,
+} from "@/lib/swimmingMetrics";
 
 const ATHLETIC_RATING_FIELDS = [
   { key: "speed", label: "Speed" },
@@ -34,16 +42,15 @@ const TECHNICAL_RATING_FIELDS = [
   { key: "tackle", label: "Tackling" },
 ];
 
-const SWIMMING_RATING_FIELDS = [
-  { key: "speed", label: "Speed" },
-  { key: "stamina", label: "Stamina" },
-  { key: "breath_hold", label: "Breath Hold" },
+const SWIMMING_UNIT_FIELDS = [
+  { key: "swim_speed_sec", label: "Speed (25m Time)", unit: "time", isTime: true, placeholder: "e.g. 00.46.12" },
+  { key: "swim_stamina_m", label: "Stamina (Max Distance)", unit: "m", isTime: false, placeholder: "e.g. 150", step: "1", min: "0", max: "5000" },
+  { key: "swim_breath_hold_sec", label: "Breath Hold", unit: "time", isTime: true, placeholder: "e.g. 00.32.00" },
 ];
 
 const ALL_RATING_KEYS = [
   ...ATHLETIC_RATING_FIELDS.map((f) => f.key),
   ...TECHNICAL_RATING_FIELDS.map((f) => f.key),
-  "breath_hold",
 ];
 
 export default function RecordMeasurementModal(props) {
@@ -81,15 +88,22 @@ function RecordMeasurementForm({
 
   const isSwimming = (player?.primary_sport || "").toLowerCase().includes("swim");
   const activeRatingKeys = isSwimming
-    ? SWIMMING_RATING_FIELDS.map((f) => f.key)
+    ? SWIMMING_UNIT_FIELDS.map((f) => f.key)
     : [...ATHLETIC_RATING_FIELDS.map((f) => f.key), ...TECHNICAL_RATING_FIELDS.map((f) => f.key)];
 
-  // Core Skill & Card Ratings (0-10 scale)
+  // Core Skill Ratings (Football: 0-10 scale) & Swimming Real-Unit Records (MM.SS.CC / m)
   const [skillRatings, setSkillRatings] = useState(() => {
     const nextRatings = {};
-    ALL_RATING_KEYS.forEach((k) => {
+    [...ALL_RATING_KEYS, ...SWIMMING_UNIT_FIELDS.map((f) => f.key)].forEach((k) => {
       const val = initialRatings?.[k];
-      nextRatings[k] = val !== undefined && val !== null && val !== "" ? String(val) : "";
+      if (val !== undefined && val !== null && val !== "") {
+        nextRatings[k] =
+          k === "swim_speed_sec" || k === "swim_breath_hold_sec"
+            ? formatSwimSec(val)
+            : String(val);
+      } else {
+        nextRatings[k] = "";
+      }
     });
     return nextRatings;
   });
@@ -137,13 +151,22 @@ function RecordMeasurementForm({
       v !== "" && v !== null && v !== undefined && !isNaN(Number(v)) ? Number(v) : null;
 
     if (isSwimming) {
-      const spd = num(skillRatings.speed) !== null ? Math.round(num(skillRatings.speed) * 10) : null;
-      const sta = num(skillRatings.stamina) !== null ? Math.round(num(skillRatings.stamina) * 10) : null;
-      const brh = num(skillRatings.breath_hold) !== null ? Math.round(num(skillRatings.breath_hold) * 10) : null;
-      const valid = [spd, sta, brh].filter((v) => v !== null);
+      const spdVal = parseSwimTimeToSeconds(skillRatings.swim_speed_sec);
+      const staVal = num(skillRatings.swim_stamina_m);
+      const brhVal = parseSwimTimeToSeconds(skillRatings.swim_breath_hold_sec);
+      const spdScore = swimSpeedSecToCardScore(spdVal);
+      const staScore = swimStaminaMetersToCardScore(staVal);
+      const brhScore = swimBreathSecToCardScore(brhVal);
+      const valid = [spdScore, staScore, brhScore].filter((v) => v !== null);
       const ovr =
         valid.length > 0 ? Math.round(valid.reduce((sum, v) => sum + v, 0) / valid.length) : null;
-      return { ovr, spd, sta, brh, hasAny: valid.length > 0 };
+      return {
+        ovr,
+        spdLabel: spdVal !== null ? formatSwimSec(spdVal) : "—",
+        staLabel: staVal !== null ? formatSwimMeters(staVal) : "—",
+        brhLabel: brhVal !== null ? formatSwimSec(brhVal) : "—",
+        hasAny: valid.length > 0,
+      };
     }
 
     const avgPair = (a, b) => {
@@ -189,17 +212,31 @@ function RecordMeasurementForm({
       return;
     }
 
-    // Validate all entered 0-10 skill ratings
+    // Validate entered ratings (Swimming: stopwatch MM.SS.CC / MM:SS.CC / sec & meters; Football: 0-10 scale)
     const parsedSkillPayload = {};
     for (const key of activeRatingKeys) {
       const raw = skillRatings[key];
       if (raw !== "" && raw !== null && raw !== undefined) {
-        const val = parseFloat(raw);
-        if (isNaN(val) || val < 0 || val > 10) {
-          setError(`All skill ratings must be between 0 and 10 (check "${key.replace("_", " ")}").`);
-          return;
+        if (isSwimming) {
+          const isTimeField = key === "swim_speed_sec" || key === "swim_breath_hold_sec";
+          const val = isTimeField ? parseSwimTimeToSeconds(raw) : parseFloat(raw);
+          if (val === null || isNaN(val) || val < 0) {
+            setError(
+              isTimeField
+                ? `Enter a valid time like 00.46.12, 01:15.40, or 46.12 for "${key.replace(/_/g, " ")}".`
+                : `Please enter a valid distance in meters for "${key.replace(/_/g, " ")}".`
+            );
+            return;
+          }
+          parsedSkillPayload[key] = val;
+        } else {
+          const val = parseFloat(raw);
+          if (isNaN(val) || val < 0 || val > 10) {
+            setError(`All skill ratings must be between 0 and 10 (check "${key.replace("_", " ")}").`);
+            return;
+          }
+          parsedSkillPayload[key] = val;
         }
-        parsedSkillPayload[key] = val;
       }
     }
 
@@ -313,7 +350,7 @@ function RecordMeasurementForm({
                 <Trophy className="w-4 h-4 text-emerald-600" />
                 <span>
                   {isSwimming
-                    ? "Swimming Parameters (Speed, Stamina, Breath Hold · Out of 10)"
+                    ? "Swimming Records (Speed Time, Max Distance, Breath Hold)"
                     : "Skill & Passport Card Ratings (Out of 10)"}
                 </span>
                 {liveCardPreview.ovr !== null && (
@@ -345,9 +382,9 @@ function RecordMeasurementForm({
                     <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-bold tabular-nums">
                       {(isSwimming
                         ? [
-                            ["SPD", liveCardPreview.spd],
-                            ["STA", liveCardPreview.sta],
-                            ["BRH", liveCardPreview.brh],
+                            ["Speed", liveCardPreview.spdLabel],
+                            ["Stamina", liveCardPreview.staLabel],
+                            ["Breath", liveCardPreview.brhLabel],
                           ]
                         : [
                             ["PAC", liveCardPreview.pac],
@@ -368,34 +405,39 @@ function RecordMeasurementForm({
                 )}
 
                 {isSwimming ? (
-                  <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-700 mb-2">
-                      Swimming Parameters (0 – 10)
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-700">
+                      Swimming Test Records (Actual Time &amp; Distance)
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {SWIMMING_RATING_FIELDS.map((field) => (
+                      {SWIMMING_UNIT_FIELDS.map((field) => (
                         <div key={field.key}>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
                             {field.label}
                           </label>
                           <div className="relative">
                             <input
-                              type="number"
-                              step="0.1"
-                              min="0"
-                              max="10"
-                              placeholder="e.g. 8"
+                              type={field.isTime ? "text" : "number"}
+                              inputMode="decimal"
+                              step={field.isTime ? undefined : field.step}
+                              min={field.isTime ? undefined : field.min}
+                              max={field.isTime ? undefined : field.max}
+                              placeholder={field.placeholder}
                               value={skillRatings[field.key]}
                               onChange={(e) => updateRatingField(field.key, e.target.value)}
-                              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-600 pr-9"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-600 pr-12"
                             />
                             <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-slate-400 pointer-events-none">
-                              /10
+                              {field.isTime ? "mm.ss" : field.unit}
                             </span>
                           </div>
                         </div>
                       ))}
                     </div>
+                    <p className="text-[11px] text-slate-500">
+                      Tip: Saving on a new date automatically compares <strong>Old Record</strong> vs{" "}
+                      <strong>New Record</strong> on the swimmer&apos;s Aqua Card.
+                    </p>
                   </div>
                 ) : (
                   <>
@@ -562,7 +604,8 @@ function RecordMeasurementForm({
             </div>
           </div>
 
-          {/* Section 3: Expandable Athletic & Physical Capacity Tests */}
+          {/* Section 3: Expandable Athletic & Physical Capacity Tests (Football / Field Sports only) */}
+          {!isSwimming && (
           <div className="rounded-2xl border border-slate-200 overflow-hidden">
             <button
               type="button"
@@ -678,6 +721,7 @@ function RecordMeasurementForm({
               </div>
             )}
           </div>
+          )}
 
           {/* Notes */}
           <div>

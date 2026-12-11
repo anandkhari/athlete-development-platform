@@ -4,6 +4,7 @@ import React, { useId } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { getPlayerProfileUrl } from "@/lib/playerSlug";
+import { buildSwimmingCardSummary } from "@/lib/swimmingMetrics";
 
 /**
  * Dynamically computes the 6 FIFA/PES card stats (0-99) and Overall Rating
@@ -255,13 +256,19 @@ export default function AthleteFifaCard({ athlete, className }) {
     .toLowerCase()
     .includes("swim");
 
+  const swimSummary = isSwimming ? buildSwimmingCardSummary(athlete.swim_records) : null;
   const computedFromRaw = calculateCardStatsFromRaw(athlete.raw_stats || athlete);
-  const rating = computedFromRaw?.rating ?? athlete.rating ?? athlete.overall_rating ?? "—";
+  const rating =
+    swimSummary?.ovr ?? computedFromRaw?.rating ?? athlete.rating ?? athlete.overall_rating ?? "—";
   const { left: leftStats, right: rightStats } = getSixSportStats(
     athlete,
     computedFromRaw?.stats
   );
-  const swimStats = isSwimming ? [...leftStats, ...rightStats] : [];
+  const swimRows = swimSummary?.rows || [
+    { key: "speed", label: "Speed", oldFormatted: "—", newFormatted: "—", improved: false },
+    { key: "stamina", label: "Stamina", oldFormatted: "—", newFormatted: "—", improved: false },
+    { key: "breath_hold", label: "Breath", oldFormatted: "—", newFormatted: "—", improved: false },
+  ];
   const positionBadge = getPositionLabel(athlete);
 
   const profileUrl = getPlayerProfileUrl(athlete);
@@ -552,17 +559,30 @@ export default function AthleteFifaCard({ athlete, className }) {
               </div>
 
               {isSwimming ? (
-                <div className="grid grid-cols-3 divide-x divide-[#7dd3fc]/35 items-center w-full py-[2cqw]">
-                  {swimStats.map((st) => (
+                <div className="w-full space-y-[1.4cqw]">
+                  <div className="grid grid-cols-[1.15fr_0.9fr_1fr] items-center px-[2.4cqw] text-[3.2cqw] font-extrabold uppercase tracking-wider text-[#bae6fd]">
+                    <span>Metric</span>
+                    <span className="text-center">Old Record</span>
+                    <span className="text-right">New Record</span>
+                  </div>
+                  {swimRows.map((row) => (
                     <div
-                      key={st.label}
-                      className="flex flex-col items-center justify-center gap-[1.6cqw] leading-none px-[1cqw]"
+                      key={row.key}
+                      className="grid grid-cols-[1.15fr_0.9fr_1fr] items-center bg-[#082f49]/70 border border-[#7dd3fc]/25 rounded-[2.2cqw] px-[2.4cqw] py-[1.4cqw] leading-none"
                     >
-                      <span className="text-[8.8cqw] font-black text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]">
-                        {st.value}
+                      <span className="text-[4.2cqw] font-bold text-[#e0f2fe] truncate">
+                        {row.label}
                       </span>
-                      <span className="text-[5.2cqw] font-bold text-[#bae6fd] uppercase tracking-wider">
-                        {st.label}
+                      <span className="text-[4.1cqw] font-semibold text-[#bae6fd]/80 text-center tabular-nums">
+                        {row.oldFormatted}
+                      </span>
+                      <span className="text-[4.4cqw] font-black text-white text-right tabular-nums inline-flex items-center justify-end gap-[1cqw]">
+                        <span>{row.newFormatted}</span>
+                        {row.improved && (
+                          <span className="text-[#34d399] text-[3.2cqw]" aria-label="Improved">
+                            ▲
+                          </span>
+                        )}
                       </span>
                     </div>
                   ))}

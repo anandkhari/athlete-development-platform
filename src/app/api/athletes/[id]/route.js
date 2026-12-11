@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/server/authContext";
 import { resolvePlayerUuid } from "@/lib/server/resolvePlayerId";
+import { buildSwimmingCardSummary } from "@/lib/swimmingMetrics";
 
 function computeAge(dob) {
   if (!dob) return null;
@@ -167,6 +168,49 @@ export async function GET(_request, { params }) {
     const sportInfo = normalizeSportLabel(player.primary_sport);
     const isSwimming = sportInfo.key === "swimming";
 
+    // Swimming Real-Unit Old Record vs New Record (Speed in sec, Stamina in m, Breath Hold in sec)
+    const buildSwimPair = (code) => {
+      const list = historyByCode[code] || [];
+      return {
+        latest: list[0]?.value ?? null,
+        latest_date: list[0]?.recorded_at ?? null,
+        previous: list[1]?.value ?? null,
+        previous_date: list[1]?.recorded_at ?? null,
+      };
+    };
+    const swimRecords = isSwimming
+      ? {
+          speed: buildSwimPair("swim_speed_sec"),
+          stamina: buildSwimPair("swim_stamina_m"),
+          breath_hold: buildSwimPair("swim_breath_hold_sec"),
+        }
+      : null;
+
+    // Build chronological date-by-date swimming history across the year (newest -> oldest)
+    const swimHistory = [];
+    if (isSwimming) {
+      const byDate = new Map();
+      [
+        ["swim_speed_sec", "speed"],
+        ["swim_stamina_m", "stamina"],
+        ["swim_breath_hold_sec", "breath_hold"],
+      ].forEach(([code, field]) => {
+        (historyByCode[code] || []).forEach((item) => {
+          const dateStr = String(item.recorded_at || "").slice(0, 10);
+          if (!dateStr) return;
+          if (!byDate.has(dateStr)) {
+            byDate.set(dateStr, { date: dateStr, speed: null, stamina: null, breath_hold: null });
+          }
+          const entry = byDate.get(dateStr);
+          if (entry[field] === null) entry[field] = item.value;
+        });
+      });
+      swimHistory.push(
+        ...Array.from(byDate.values()).sort((a, b) => b.date.localeCompare(a.date))
+      );
+    }
+    const swimSummary = isSwimming ? buildSwimmingCardSummary(swimRecords) : null;
+
     const avgPair = (a, b) => {
       if (a !== null && b !== null) return Math.round(((a + b) / 2) * 10);
       if (a !== null) return Math.round(a * 10);
@@ -183,9 +227,27 @@ export async function GET(_request, { params }) {
 
     const pillars = isSwimming
       ? [
-          { code: "SPD", name: "Speed", value: speed !== null ? Math.round(speed * 10) : null },
-          { code: "STA", name: "Stamina", value: stamina !== null ? Math.round(stamina * 10) : null },
-          { code: "BRH", name: "Breath Hold", value: breathHold !== null ? Math.round(breathHold * 10) : null },
+          {
+            code: "SPD",
+            name: "Speed",
+            value:
+              swimSummary?.scores?.spd ??
+              (speed !== null ? Math.round(speed * 10) : null),
+          },
+          {
+            code: "STA",
+            name: "Stamina",
+            value:
+              swimSummary?.scores?.sta ??
+              (stamina !== null ? Math.round(stamina * 10) : null),
+          },
+          {
+            code: "BRH",
+            name: "Breath Hold",
+            value:
+              swimSummary?.scores?.brh ??
+              (breathHold !== null ? Math.round(breathHold * 10) : null),
+          },
         ]
       : [
           { code: "PAC", name: "Pace", value: pac },
@@ -281,6 +343,7 @@ export async function GET(_request, { params }) {
         age_category: ageCategory,
         photo_url: player.photo_url || null,
         overall_rating: overallRating,
+        swim_records: swimRecords,
       },
       physical: {
         height_cm: heightCm,
@@ -296,6 +359,8 @@ export async function GET(_request, { params }) {
         growth_focus: growthFocus,
         athletic_ratings: athleticRatings,
         technical_ratings: technicalRatings,
+        swim_records: swimRecords,
+        swim_history: isSwimming ? swimHistory : [],
       },
       fitness_benchmarks: fitnessBenchmarks,
     });

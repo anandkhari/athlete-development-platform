@@ -21,6 +21,9 @@ const MEASURED_CODES = [
   "strength",
   "acceleration",
   "breath_hold",
+  "swim_speed_sec",
+  "swim_stamina_m",
+  "swim_breath_hold_sec",
 ];
 
 /**
@@ -42,26 +45,69 @@ async function resolveParamMapForSchool(supabase, schoolId) {
     }
   });
 
-  if (!map.breath_hold) {
-    const { data: inserted } = await supabase
-      .from("assessment_parameters")
-      .insert({
-        school_id: null,
-        code: "breath_hold",
-        name: "Breath Hold",
-        sport: "swimming",
-        category: "fitness",
-        unit: "rating_1_10",
-        input_type: "rating_scale",
-        validation_rules: { min: 1, max: 10 },
-        ranking_direction: "higher_is_better",
-        is_active: true,
-        display_order: 600,
-      })
-      .select("id")
-      .single();
-    if (inserted?.id) {
-      map.breath_hold = inserted.id;
+  const autoSwimParams = [
+    {
+      code: "breath_hold",
+      name: "Breath Hold",
+      sport: "swimming",
+      category: "fitness",
+      unit: "rating_1_10",
+      input_type: "rating_scale",
+      validation_rules: { min: 1, max: 10 },
+      ranking_direction: "higher_is_better",
+      display_order: 600,
+    },
+    {
+      code: "swim_speed_sec",
+      name: "Swimming Speed (25m)",
+      sport: "swimming",
+      category: "fitness",
+      unit: "sec",
+      input_type: "decimal",
+      validation_rules: { min: 1, max: 300 },
+      ranking_direction: "lower_is_better",
+      display_order: 601,
+    },
+    {
+      code: "swim_stamina_m",
+      name: "Swimming Stamina (Max Distance)",
+      sport: "swimming",
+      category: "fitness",
+      unit: "m",
+      input_type: "decimal",
+      validation_rules: { min: 0, max: 5000 },
+      ranking_direction: "higher_is_better",
+      display_order: 602,
+    },
+    {
+      code: "swim_breath_hold_sec",
+      name: "Swimming Breath Hold",
+      sport: "swimming",
+      category: "fitness",
+      unit: "sec",
+      input_type: "decimal",
+      validation_rules: { min: 0, max: 300 },
+      ranking_direction: "higher_is_better",
+      display_order: 603,
+    },
+  ];
+
+  for (const def of autoSwimParams) {
+    if (!map[def.code]) {
+      const { data: inserted, error: insErr } = await supabase
+        .from("assessment_parameters")
+        .insert({
+          school_id: null,
+          is_active: true,
+          ...def,
+        })
+        .select("id")
+        .single();
+      if (insErr) {
+        console.error(`Failed to seed assessment_parameter ${def.code}:`, insErr.message);
+      } else if (inserted?.id) {
+        map[def.code] = inserted.id;
+      }
     }
   }
 
@@ -152,6 +198,9 @@ export async function POST(request) {
         strength,
         acceleration,
         breath_hold,
+        swim_speed_sec,
+        swim_stamina_m,
+        swim_breath_hold_sec,
         measurement_date,
         coach_id,
         notes,
@@ -289,7 +338,12 @@ export async function POST(request) {
         { key: "strength", val: strength },
         { key: "acceleration", val: acceleration },
         { key: "breath_hold", val: breath_hold },
+        { key: "swim_speed_sec", val: swim_speed_sec },
+        { key: "swim_stamina_m", val: swim_stamina_m },
+        { key: "swim_breath_hold_sec", val: swim_breath_hold_sec },
       ];
+
+      const recordedTimestamp = `${dateStr}T${new Date().toISOString().split("T")[1]}`;
 
       for (const ap of additionalParams) {
         const paramId = paramIdsByCode[ap.key];
@@ -303,7 +357,7 @@ export async function POST(request) {
               metric_value: num,
               coach_id: effectiveCoachId,
               is_valid: true,
-              recorded_at: new Date().toISOString(),
+              recorded_at: recordedTimestamp,
             });
           }
         }

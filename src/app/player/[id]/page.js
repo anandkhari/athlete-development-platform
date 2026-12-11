@@ -29,6 +29,11 @@ import {
 } from "lucide-react";
 import { generateAndShareStoryPoster } from "@/lib/storyCardGenerator";
 import { getPlayerProfileUrl } from "@/lib/playerSlug";
+import {
+  buildSwimmingCardSummary,
+  formatSwimSec,
+  formatSwimMeters,
+} from "@/lib/swimmingMetrics";
 
 function SportBadgeIcon({ sportKey, className = "w-3.5 h-3.5" }) {
   if (sportKey === "swimming") {
@@ -631,6 +636,111 @@ export default function AthletePassportPage() {
             </div>
           </section>
         )}
+
+        {/* 3B. SWIMMING OLD RECORD VS NEW RECORD PROGRESS CARD */}
+        {athlete.sport_key === "swimming" && (() => {
+          const swimSummary = buildSwimmingCardSummary(performance.swim_records);
+          if (!swimSummary) return null;
+          return (
+            <section className="rounded-[20px] bg-gradient-to-br from-[#082f49] via-[#075985] to-[#0c4a6e] text-white border border-cyan-400/30 shadow-[0_12px_30px_-12px_rgba(8,47,73,0.45)] p-4 sm:p-6 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm sm:text-base font-black tracking-tight text-white">
+                    Swimming Progress · Old Record vs New Record
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-sky-200/80">
+                    Measured pool timings &amp; maximum continuous distance
+                  </p>
+                </div>
+                {swimSummary.ovr !== null && (
+                  <span className="px-2.5 py-1 rounded-xl bg-white/15 border border-sky-300/30 text-xs font-black tabular-nums">
+                    {swimSummary.ovr} OVR
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="grid grid-cols-12 items-center px-3 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
+                  <span className="col-span-5">Metric</span>
+                  <span className="col-span-3 text-center">Old Record</span>
+                  <span className="col-span-4 text-right">New Record</span>
+                </div>
+                {swimSummary.rows.map((row) => (
+                  <div
+                    key={row.key}
+                    className="grid grid-cols-12 items-center rounded-xl bg-[#062033]/65 border border-sky-300/20 px-3 py-2.5"
+                  >
+                    <div className="col-span-5">
+                      <div className="text-xs sm:text-sm font-bold text-white">{row.label}</div>
+                      <div className="text-[10px] text-sky-200/75">{row.unitLabel}</div>
+                    </div>
+                    <div className="col-span-3 text-center text-xs sm:text-sm font-semibold text-sky-200/85 tabular-nums">
+                      {row.oldFormatted}
+                    </div>
+                    <div className="col-span-4 text-right flex items-center justify-end gap-1.5 tabular-nums">
+                      <span className="text-sm sm:text-base font-black text-white">
+                        {row.newFormatted}
+                      </span>
+                      {row.deltaLabel && (
+                        <span
+                          className={`text-[10px] sm:text-xs font-extrabold px-1.5 py-0.5 rounded-md ${
+                            row.improved
+                              ? "bg-emerald-400/20 text-emerald-300"
+                              : "bg-white/10 text-sky-200"
+                          }`}
+                        >
+                          {row.deltaLabel}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {Array.isArray(performance.swim_history) && performance.swim_history.length > 1 && (
+                <div className="pt-3 border-t border-sky-300/20 space-y-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
+                    Yearly Test History ({performance.swim_history.length} Dates)
+                  </div>
+                  <div className="overflow-x-auto rounded-xl bg-[#062033]/55 border border-sky-300/15">
+                    <table className="w-full text-xs text-left">
+                      <thead className="text-[10px] uppercase text-sky-200/80 border-b border-sky-300/15">
+                        <tr>
+                          <th className="px-3 py-2">Date</th>
+                          <th className="px-3 py-2 text-center">Speed</th>
+                          <th className="px-3 py-2 text-center">Stamina</th>
+                          <th className="px-3 py-2 text-right">Breath</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-sky-300/10 tabular-nums">
+                        {performance.swim_history.map((h) => (
+                          <tr key={h.date}>
+                            <td className="px-3 py-2 font-semibold text-sky-100 whitespace-nowrap">
+                              {new Date(`${h.date}T00:00:00`).toLocaleDateString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-center font-bold text-white">
+                              {formatSwimSec(h.speed)}
+                            </td>
+                            <td className="px-3 py-2 text-center font-bold text-white">
+                              {formatSwimMeters(h.stamina)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold text-white">
+                              {formatSwimSec(h.breath_hold)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* 4. ATHLETIC RATINGS & TECHNICAL RATINGS */}
         {(performance.athletic_ratings.length > 0 ||

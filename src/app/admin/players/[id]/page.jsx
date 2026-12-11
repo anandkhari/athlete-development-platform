@@ -66,6 +66,7 @@ import {
   calculateAge,
 } from "@/lib/players";
 import { cn } from "@/lib/utils";
+import { formatSwimSec } from "@/lib/swimmingMetrics";
 
 const LIPS_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
 
@@ -265,6 +266,9 @@ export default function StudentProfilePage() {
       "shoot",
       "tackle",
       "breath_hold",
+      "swim_speed_sec",
+      "swim_stamina_m",
+      "swim_breath_hold_sec",
     ];
     const latestRatings = {};
     skillCodes.forEach((code) => {
@@ -359,11 +363,11 @@ export default function StudentProfilePage() {
       return null;
     };
 
-    // Swimming Core Parameters (Speed, Stamina, Breath Hold · Out of 10)
+    // Swimming Core Records (Speed in sec, Stamina in m, Breath Hold in sec)
     const swimming = [
-      { code: "speed", name: "Speed", unit: "rating 1-10", direction: "higher_is_better", result: findScore("speed") },
-      { code: "stamina", name: "Stamina", unit: "rating 1-10", direction: "higher_is_better", result: findScore("stamina") },
-      { code: "breath_hold", name: "Breath Hold", unit: "rating 1-10", direction: "higher_is_better", result: findScore("breath_hold") },
+      { code: "swim_speed_sec", name: "Speed (25m Time)", unit: "sec", direction: "lower_is_better", result: findScore("swim_speed_sec") || findScore("speed") },
+      { code: "swim_stamina_m", name: "Stamina (Max Distance)", unit: "m", direction: "higher_is_better", result: findScore("swim_stamina_m") || findScore("stamina") },
+      { code: "swim_breath_hold_sec", name: "Breath Hold", unit: "sec", direction: "higher_is_better", result: findScore("swim_breath_hold_sec") || findScore("breath_hold") },
     ];
 
     // 1. Physical Capacity (5 parameters)
@@ -991,24 +995,31 @@ export default function StudentProfilePage() {
                   >
                     {((p.primary_sport || "").toLowerCase().includes("swim")
                       ? [
-                          ["speed", "Speed"],
-                          ["stamina", "Stamina"],
-                          ["breath_hold", "Breath Hold"],
+                          ["swim_speed_sec", "Speed", "s"],
+                          ["swim_stamina_m", "Stamina", "m"],
+                          ["swim_breath_hold_sec", "Breath", "s"],
                         ]
                       : [
-                          ["speed", "Speed"],
-                          ["acceleration", "Accel."],
-                          ["stamina", "Stamina"],
-                          ["strength", "Strength"],
-                          ["dribbling", "Dribbling"],
-                          ["ball_control", "Ball Ctrl"],
-                          ["passing", "Passing"],
-                          ["shoot", "Shooting"],
-                          ["tackle", "Tackling"],
+                          ["speed", "Speed", ""],
+                          ["acceleration", "Accel.", ""],
+                          ["stamina", "Stamina", ""],
+                          ["strength", "Strength", ""],
+                          ["dribbling", "Dribbling", ""],
+                          ["ball_control", "Ball Ctrl", ""],
+                          ["passing", "Passing", ""],
+                          ["shoot", "Shooting", ""],
+                          ["tackle", "Tackling", ""],
                         ]
-                    ).map(([code, label]) => {
+                    ).map(([code, label, suffix]) => {
                       const val = physicalProfile.latestRatings?.[code];
                       const hasVal = val !== undefined && val !== null;
+                      const formatted = hasVal
+                        ? suffix === "m"
+                          ? `${Math.round(Number(val))}m`
+                          : suffix === "s"
+                          ? formatSwimSec(val)
+                          : `${Number(val).toFixed(1)}`
+                        : "—";
                       return (
                         <div
                           key={code}
@@ -1023,7 +1034,7 @@ export default function StudentProfilePage() {
                               hasVal ? "text-slate-900" : "text-slate-300"
                             )}
                           >
-                            {hasVal ? `${Number(val).toFixed(1)}` : "—"}
+                            {formatted}
                           </span>
                         </div>
                       );
