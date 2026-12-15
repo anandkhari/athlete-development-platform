@@ -1,6 +1,6 @@
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
-  "https://athlete-development-platform.vercel.app";
+  "https://lipssportsacademy.in";
 
 export default function robots() {
   return {

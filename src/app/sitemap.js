@@ -3,7 +3,7 @@ import { getPlayerProfileUrl } from "@/lib/playerSlug";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
-  "https://athlete-development-platform.vercel.app";
+  "https://lipssportsacademy.in";
 const LIPS_SCHOOL_ID = "bf5fe0b1-4942-494c-be60-a02a44d54da0";
 
 export default async function sitemap() {

@@ -142,6 +142,7 @@ function getSixSportStats(athlete, computedStats) {
  */
 function getPositionLabel(athlete) {
   const sport = (athlete.sport || athlete.primary_sport || "football").toLowerCase();
+  if (sport.includes("swim")) return "SWIM";
   const rawPos = (athlete.position || "").trim().toUpperCase();
 
   if (rawPos) {
@@ -534,52 +535,64 @@ export default function AthleteFifaCard({ athlete, className }) {
           {/* LOWER CRADLE (56%) */}
           <div
             className={cn(
-              "relative z-20 h-[56%] w-full px-[12%] flex flex-col",
-              isSwimming ? "text-white" : "text-[#171206]"
+              "relative z-20 h-[56%] w-full flex flex-col",
+              isSwimming ? "px-[9.5%] pt-[4.5cqw] text-white" : "px-[12%] text-[#171206]"
             )}
           >
             {/* Safe band: strictly inside the straight-sided section of the shield */}
-            <div className="h-[62%] min-h-0 w-full flex flex-col items-center justify-center">
+            <div
+              className={cn(
+                "min-h-0 w-full flex flex-col items-center",
+                isSwimming ? "h-[74%] justify-start" : "h-[62%] justify-center"
+              )}
+            >
               <div className="text-center w-full">
                 <h3
                   title={athlete.name}
                   className={cn(
-                    "text-[7.4cqw] font-black tracking-tight leading-tight truncate px-[2cqw]",
-                    isSwimming ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" : "text-[#141005]"
+                    "font-black tracking-tight leading-tight truncate px-[1.5cqw]",
+                    isSwimming
+                      ? cn(
+                          "uppercase text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]",
+                          (athlete.name || "").length > 16 ? "text-[5.7cqw]" : "text-[6.7cqw]"
+                        )
+                      : "text-[7.4cqw] text-[#141005]"
                   )}
                 >
                   {athlete.name}
                 </h3>
                 <div
                   className={cn(
-                    "w-[82%] mx-auto h-[1px] mt-[2cqw] mb-[3cqw]",
-                    isSwimming ? "bg-[#7dd3fc]/40" : "bg-[#785513]/40"
+                    "mx-auto h-[1px]",
+                    isSwimming
+                      ? "w-[88%] bg-[#7dd3fc]/40 mt-[2.2cqw] mb-[3cqw]"
+                      : "w-[82%] bg-[#785513]/40 mt-[2cqw] mb-[3cqw]"
                   )}
                 />
               </div>
 
               {isSwimming ? (
-                <div className="w-full space-y-[1.4cqw]">
-                  <div className="grid grid-cols-[1.15fr_0.9fr_1fr] items-center px-[2.4cqw] text-[3.2cqw] font-extrabold uppercase tracking-wider text-[#bae6fd]">
-                    <span>Metric</span>
+                <div className="w-full space-y-[1.8cqw]">
+                  <div className="grid grid-cols-[0.82fr_1.04fr_1.18fr] gap-x-[1.5cqw] items-center px-[2.6cqw] text-[2.7cqw] font-extrabold uppercase tracking-wider text-[#bae6fd] whitespace-nowrap">
+                    <span className="text-left">Metric</span>
                     <span className="text-center">Old Record</span>
                     <span className="text-right">New Record</span>
                   </div>
                   {swimRows.map((row) => (
                     <div
                       key={row.key}
-                      className="grid grid-cols-[1.15fr_0.9fr_1fr] items-center bg-[#082f49]/70 border border-[#7dd3fc]/25 rounded-[2.2cqw] px-[2.4cqw] py-[1.4cqw] leading-none"
+                      className="grid grid-cols-[0.82fr_1.04fr_1.18fr] gap-x-[1.5cqw] items-center bg-[#082f49]/75 border border-[#7dd3fc]/25 rounded-[2.2cqw] px-[2.6cqw] py-[1.9cqw] leading-none"
                     >
-                      <span className="text-[4.2cqw] font-bold text-[#e0f2fe] truncate">
+                      <span className="text-[3.7cqw] font-bold text-[#e0f2fe] truncate text-left">
                         {row.label}
                       </span>
-                      <span className="text-[4.1cqw] font-semibold text-[#bae6fd]/80 text-center tabular-nums">
+                      <span className="text-[3.55cqw] font-semibold text-[#bae6fd]/85 text-center tabular-nums whitespace-nowrap">
                         {row.oldFormatted}
                       </span>
-                      <span className="text-[4.4cqw] font-black text-white text-right tabular-nums inline-flex items-center justify-end gap-[1cqw]">
+                      <span className="text-[3.7cqw] font-black text-white text-right tabular-nums whitespace-nowrap inline-flex items-center justify-end gap-[0.9cqw]">
                         <span>{row.newFormatted}</span>
                         {row.improved && (
-                          <span className="text-[#34d399] text-[3.2cqw]" aria-label="Improved">
+                          <span className="text-[#34d399] text-[2.8cqw]" aria-label="Improved">
                             ▲
                           </span>
                         )}
