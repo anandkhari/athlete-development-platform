@@ -85,7 +85,7 @@ function CreateSessionForm() {
         }
 
         const json = await playersRes.json();
-        const players = json.data || [];
+        const players = (json.data || []).filter((p) => p.status === "active");
         setAllStudents(players);
 
         if (coachesRes.ok) {

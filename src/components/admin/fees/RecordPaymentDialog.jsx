@@ -10,6 +10,8 @@ import {
   Loader2,
   Receipt,
   Printer,
+  Download,
+  Share2,
   ShieldCheck,
   Building2,
   Sparkles,
@@ -27,6 +29,7 @@ import {
   classifyStudentFeeEligibility,
 } from "@/lib/fees";
 import ReceiptTemplate, { printReceipt } from "@/components/admin/fees/ReceiptTemplate";
+import { downloadReceiptPdf, shareReceiptToWhatsApp } from "@/lib/receiptPdfGenerator";
 
 export default function RecordPaymentDialog({
   isOpen,
@@ -57,6 +60,7 @@ export default function RecordPaymentDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [receiptData, setReceiptData] = useState(null);
+  const [pdfBusy, setPdfBusy] = useState(null); // 'download' | 'share' | null
 
   // Suggested charge amount
   const targetChargeAmount = useMemo(() => {
@@ -172,6 +176,54 @@ export default function RecordPaymentDialog({
     printReceipt("lips-official-receipt-print");
   };
 
+  const buildPdfParams = () => ({
+    student: {
+      studentName: receiptData.student?.name,
+      className: receiptData.student?.grade_class,
+      sport: receiptData.student?.sport,
+      programme: activeStudent?.program || "Special Training Programme",
+    },
+    receiptNumber: receiptData.receipt_number,
+    payment: {
+      paymentStatus:
+        receiptData.resulting_status === "paid"
+          ? "Paid"
+          : receiptData.resulting_status === "partially_paid"
+          ? "Partial"
+          : "Paid",
+      paymentDate: receiptData.payment_date,
+      billing_month: billingMonth,
+      monthlyFee: receiptData.charge_amount,
+      amountPaid: receiptData.amount_received,
+      balanceDue: receiptData.outstanding,
+      paymentMethod,
+      sport: receiptData.student?.sport,
+      programme: activeStudent?.program || "Special Training Programme",
+    },
+  });
+
+  const handleDownloadPdf = async () => {
+    if (!receiptData || pdfBusy) return;
+    setPdfBusy("download");
+    try {
+      await downloadReceiptPdf(buildPdfParams());
+    } finally {
+      setPdfBusy(null);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (!receiptData || pdfBusy) return;
+    setPdfBusy("share");
+    try {
+      const parentPhone =
+        activeStudent?.guardian_phone || activeStudent?.emergency_phone || "";
+      await shareReceiptToWhatsApp(buildPdfParams(), parentPhone);
+    } finally {
+      setPdfBusy(null);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div
@@ -196,14 +248,40 @@ export default function RecordPaymentDialog({
                   <p className="text-xs text-slate-500 font-medium">Official receipt generated</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  disabled={Boolean(pdfBusy)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-xs transition-colors shadow-sm cursor-pointer disabled:opacity-60"
+                >
+                  {pdfBusy === "share" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Share2 className="w-4 h-4" />
+                  )}
+                  <span>Share PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  disabled={Boolean(pdfBusy)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#061523] hover:bg-[#0d2740] text-white font-bold text-xs transition-colors shadow-sm cursor-pointer disabled:opacity-60"
+                >
+                  {pdfBusy === "download" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  <span>Download PDF</span>
+                </button>
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-sm cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Print Receipt</span>
+                  <span>Print</span>
                 </button>
                 <button
                   type="button"
@@ -248,14 +326,32 @@ export default function RecordPaymentDialog({
             </div>
 
             {/* Receipt Modal Actions */}
-            <div className="no-print flex items-center justify-end gap-3 pt-2">
+            <div className="no-print flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={handleShareWhatsApp}
+                disabled={Boolean(pdfBusy)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {pdfBusy === "share" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
+                <span>Share to WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={Boolean(pdfBusy)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {pdfBusy === "download" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                <span>Download PDF</span>
+              </button>
               <button
                 type="button"
                 onClick={handlePrint}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print Receipt</span>
+                <span>Print</span>
               </button>
               <button
                 type="button"

@@ -18,6 +18,8 @@ import {
   CreditCard,
   ShieldCheck,
   Printer,
+  Download,
+  Share2,
   Check,
   Phone,
   Sliders,
@@ -30,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { useInstitution } from "@/context/InstitutionContext";
 import RecordPaymentDialog from "@/components/admin/fees/RecordPaymentDialog";
 import ReceiptTemplate, { printReceipt } from "@/components/admin/fees/ReceiptTemplate";
+import { downloadReceiptPdf, shareReceiptToWhatsApp } from "@/lib/receiptPdfGenerator";
 
 function WhatsAppIcon({ className = "w-4 h-4" }) {
   return (
@@ -278,6 +281,7 @@ function FeesManagementContent() {
   const [historyTargetStudent, setHistoryTargetStudent] = useState(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [viewingReceipt, setViewingReceipt] = useState(null);
+  const [receiptPdfBusy, setReceiptPdfBusy] = useState(null); // 'download' | 'share' | null
 
   // 2. Data Fetching
   const loadFeeData = useCallback(
@@ -1908,14 +1912,119 @@ function FeesManagementContent() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(receiptPdfBusy)}
+                  onClick={async () => {
+                    setReceiptPdfBusy("share");
+                    try {
+                      const parentPhone =
+                        viewingReceipt.student?.guardian_phone ||
+                        viewingReceipt.student?.emergency_phone ||
+                        "";
+                      await shareReceiptToWhatsApp(
+                        {
+                          student: {
+                            studentName: viewingReceipt.student?.name,
+                            className: viewingReceipt.student?.grade_class,
+                            sport:
+                              viewingReceipt.student?.primary_sport ||
+                              viewingReceipt.student?.sport_label,
+                            programme:
+                              viewingReceipt.student?.program || "Special Training Programme",
+                          },
+                          receiptNumber:
+                            viewingReceipt.payment?.receipt_number || "RCP-ON-FILE",
+                          payment: {
+                            paymentStatus: "Paid",
+                            paymentDate:
+                              viewingReceipt.payment?.received_on ||
+                              viewingReceipt.payment?.payment_date,
+                            billing_month: selectedMonth,
+                            monthlyFee:
+                              viewingReceipt.student?.charge_amount ||
+                              viewingReceipt.payment?.amount,
+                            amountPaid: viewingReceipt.payment?.amount,
+                            balanceDue: 0,
+                            paymentMethod: viewingReceipt.payment?.payment_method,
+                            sport:
+                              viewingReceipt.student?.primary_sport ||
+                              viewingReceipt.student?.sport_label,
+                            programme: "Special Training Programme",
+                          },
+                        },
+                        parentPhone
+                      );
+                    } finally {
+                      setReceiptPdfBusy(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-xs transition-colors shadow-sm cursor-pointer disabled:opacity-60"
+                >
+                  {receiptPdfBusy === "share" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Share2 className="w-4 h-4" />
+                  )}
+                  <span>Share PDF</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(receiptPdfBusy)}
+                  onClick={async () => {
+                    setReceiptPdfBusy("download");
+                    try {
+                      await downloadReceiptPdf({
+                        student: {
+                          studentName: viewingReceipt.student?.name,
+                          className: viewingReceipt.student?.grade_class,
+                          sport:
+                            viewingReceipt.student?.primary_sport ||
+                            viewingReceipt.student?.sport_label,
+                          programme:
+                            viewingReceipt.student?.program || "Special Training Programme",
+                        },
+                        receiptNumber:
+                          viewingReceipt.payment?.receipt_number || "RCP-ON-FILE",
+                        payment: {
+                          paymentStatus: "Paid",
+                          paymentDate:
+                            viewingReceipt.payment?.received_on ||
+                            viewingReceipt.payment?.payment_date,
+                          billing_month: selectedMonth,
+                          monthlyFee:
+                            viewingReceipt.student?.charge_amount ||
+                            viewingReceipt.payment?.amount,
+                          amountPaid: viewingReceipt.payment?.amount,
+                          balanceDue: 0,
+                          paymentMethod: viewingReceipt.payment?.payment_method,
+                          sport:
+                            viewingReceipt.student?.primary_sport ||
+                            viewingReceipt.student?.sport_label,
+                          programme: "Special Training Programme",
+                        },
+                      });
+                    } finally {
+                      setReceiptPdfBusy(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#061523] hover:bg-[#0d2740] text-white font-bold text-xs transition-colors shadow-sm cursor-pointer disabled:opacity-60"
+                >
+                  {receiptPdfBusy === "download" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  <span>Download PDF</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => printReceipt("lips-official-receipt-print")}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-sm cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Print Receipt</span>
+                  <span>Print</span>
                 </button>
                 <button
                   type="button"

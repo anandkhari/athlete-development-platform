@@ -62,13 +62,6 @@ export default function AttendanceLogging() {
         const sess = sessJson.data;
         setSessionDetails(sess);
 
-        let playersList = [];
-        if (playersRes.ok) {
-          const pJson = await playersRes.json();
-          playersList = pJson.data || [];
-          setAllStudents(playersList);
-        }
-
         // Initialize attendance map from existing records
         const attMap = {};
         const attRecords = sess?.attendance || [];
@@ -78,10 +71,24 @@ export default function AttendanceLogging() {
           attMap[item.player_id] = Boolean(item.present);
         });
 
-        // For any student in the sport without an explicit record, default to true (present)
+        let playersList = [];
+        if (playersRes.ok) {
+          const pJson = await playersRes.json();
+          // Only show active students (plus any inactive student who already has a saved mark on this historical session)
+          playersList = (pJson.data || []).filter(
+            (p) => p.status === "active" || attMap[p.id] !== undefined
+          );
+          setAllStudents(playersList);
+        }
+
+        // For any active student in the sport without an explicit record, default to true (present)
         const sessSport = normalizeSport(sess?.sport);
         playersList.forEach((p) => {
-          if (normalizeSport(p.primary_sport) === sessSport && attMap[p.id] === undefined) {
+          if (
+            p.status === "active" &&
+            normalizeSport(p.primary_sport) === sessSport &&
+            attMap[p.id] === undefined
+          ) {
             attMap[p.id] = true;
           }
         });
