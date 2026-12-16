@@ -44,11 +44,16 @@ export async function GET(request) {
       .eq("school_id", schoolId);
     if (pErr) throw pErr;
 
-    const pool = (players || []).filter(
+    const allPlayers = players || [];
+    const playerSportById = new Map(
+      allPlayers.map((p) => [p.id, normalizeSport(p.primary_sport)])
+    );
+
+    const pool = allPlayers.filter(
       (p) => normalizeSport(p.primary_sport) === sport && inProgramme(p.tags, programme)
     );
-    const ids = pool.map((p) => p.id);
-    if (ids.length === 0) {
+    const poolIdSet = new Set(pool.map((p) => p.id));
+    if (poolIdSet.size === 0) {
       return NextResponse.json({ month, dates: [], students: [] });
     }
 
@@ -61,18 +66,56 @@ export async function GET(request) {
     if (sErr) throw sErr;
 
     const sessionIds = (sessions || []).map((s) => s.id);
-    let records = [];
-    for (let i = 0; i < sessionIds.length; i += 200) {
-      const { data, error } = await supabase
-        .from("session_attendance")
-        .select("session_id, player_id, present")
-        .in("session_id", sessionIds.slice(i, i + 200))
-        .in("player_id", ids);
-      if (error) throw error;
-      records = records.concat(data || []);
+    // Fetch all attendance for this month's sessions (paginated past 1,000-row cap)
+    let allMonthRecords = [];
+    if (sessionIds.length > 0) {
+      const PAGE = 1000;
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from("session_attendance")
+          .select("id, session_id, player_id, present")
+          .in("session_id", sessionIds)
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        if (!data) break;
+        allMonthRecords = allMonthRecords.concat(data);
+        if (data.length < PAGE) break;
+      }
     }
 
-    // Only sessions that involve this group become columns
+    // Determine each session's true sport by majority of its attendees
+    // (prevents a student who switched sports from leaking another sport's session into this register)
+    const sportTallyBySession = new Map();
+    for (const r of allMonthRecords) {
+      const sp = playerSportById.get(r.player_id);
+      if (!sp) continue;
+      if (!sportTallyBySession.has(r.session_id)) {
+        sportTallyBySession.set(r.session_id, {});
+      }
+      const tally = sportTallyBySession.get(r.session_id);
+      tally[sp] = (tally[sp] || 0) + 1;
+    }
+
+    const majoritySportBySession = new Map();
+    sportTallyBySession.forEach((tally, sessId) => {
+      let bestSport = null;
+      let bestCount = -1;
+      for (const [sp, cnt] of Object.entries(tally)) {
+        if (cnt > bestCount) {
+          bestCount = cnt;
+          bestSport = sp;
+        }
+      }
+      majoritySportBySession.set(sessId, bestSport);
+    });
+
+    // Only keep records for students in the selected pool from sessions belonging to this sport
+    const records = allMonthRecords.filter(
+      (r) => poolIdSet.has(r.player_id) && majoritySportBySession.get(r.session_id) === sport
+    );
+
+    // Only sessions that belong to this sport AND involve this batch become columns
     const usedSessionIds = new Set(records.map((r) => r.session_id));
     const columns = (sessions || [])
       .filter((s) => usedSessionIds.has(s.id))
