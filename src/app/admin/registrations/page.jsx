@@ -157,11 +157,11 @@ export default function AdminRegistrationsPage() {
     }
   };
 
-  const handleCopyRegisterUrl = () => {
+  const handleCopyRegisterUrl = (path, key) => {
     if (typeof window === "undefined") return;
-    const url = `${window.location.origin}/register`;
+    const url = `${window.location.origin}${path}`;
     navigator.clipboard?.writeText(url);
-    setCopiedLink(true);
+    setCopiedLink(key);
     setTimeout(() => setCopiedLink(false), 2200);
   };
 
@@ -201,21 +201,39 @@ export default function AdminRegistrationsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleCopyRegisterUrl}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+            onClick={() => handleCopyRegisterUrl("/register/kids", "kids")}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
           >
-            {copiedLink ? (
+            {copiedLink === "kids" ? (
               <>
                 <Check className="w-4 h-4 text-emerald-400" />
-                <span>Copied /register Link!</span>
+                <span>Copied Kids Link!</span>
               </>
             ) : (
               <>
                 <Copy className="w-4 h-4 text-emerald-400" />
-                <span>Copy Registration Link</span>
+                <span>Copy Kids Link</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleCopyRegisterUrl("/register/adults", "adults")}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold transition-colors cursor-pointer"
+          >
+            {copiedLink === "adults" ? (
+              <>
+                <Check className="w-4 h-4 text-sky-200" />
+                <span>Copied Adults Link!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-4 h-4 text-sky-200" />
+                <span>Copy Adults Link</span>
               </>
             )}
           </button>
@@ -223,9 +241,9 @@ export default function AdminRegistrationsPage() {
           <Link
             href="/register"
             target="_blank"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
           >
-            <span>Open Form</span>
+            <span>Open Forms</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
 

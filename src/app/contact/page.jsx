@@ -256,14 +256,14 @@ export default function ContactPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
                 <Link
-                  href="/register"
+                  href="/register/kids"
                   className="inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-2xl bg-[#061523] hover:bg-[#0d2840] text-white text-xs font-black transition-colors"
                 >
                   <span>Kids Registration</span>
                   <ArrowRight className="w-3.5 h-3.5 text-[#05bfa5]" />
                 </Link>
                 <Link
-                  href="/register?type=adult"
+                  href="/register/adults"
                   className="inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-black transition-colors"
                 >
                   <span>Parents &amp; Adults</span>

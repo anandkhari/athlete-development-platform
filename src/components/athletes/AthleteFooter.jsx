@@ -61,7 +61,7 @@ export default function AthleteFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/register?type=adult" className="hover:text-white transition-colors">
+                <Link href="/register/adults" className="hover:text-white transition-colors">
                   Parents &amp; Adults
                 </Link>
               </li>
