@@ -110,9 +110,13 @@ export async function POST(request) {
       .toLowerCase()
       .replace(/[\s-]/g, "");
     const dateOfBirth = isAdult ? null : String(fields.date_of_birth || "").trim();
-    const gender = isAdult
+    const rawGender = String(fields.gender || "").trim().toLowerCase();
+    const gender = VALID_GENDERS.includes(rawGender)
+      ? rawGender
+      : isAdult
       ? null
-      : String(fields.gender || "male").trim().toLowerCase();
+      : "male";
+    const place = String(fields.place || fields.city || "").trim().slice(0, 100) || null;
     const gradeClass = isAdult
       ? "Adult"
       : String(fields.grade_class || "").trim();
@@ -313,6 +317,7 @@ export async function POST(request) {
           guardian_phone: guardianPhone,
           guardian_email: guardianEmail,
           emergency_phone: whatsappPhone,
+          city: place,
           medical_notes: medicalNotes,
           status: "inactive",
           tags: regTags,
