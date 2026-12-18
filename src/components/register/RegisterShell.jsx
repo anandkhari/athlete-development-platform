@@ -26,11 +26,8 @@ export const ADULT_SPORT_OPTIONS = [
 ];
 
 export const TIME_SLOTS = [
-  { value: "Early Morning (6:00 – 8:00 AM)", short: "6:00 – 8:00 AM", tag: "Early Morning" },
-  { value: "Morning (8:00 – 10:00 AM)", short: "8:00 – 10:00 AM", tag: "Morning" },
-  { value: "Evening (4:00 – 6:00 PM)", short: "4:00 – 6:00 PM", tag: "Evening" },
-  { value: "Night (6:00 – 8:00 PM)", short: "6:00 – 8:00 PM", tag: "Night" },
-  { value: "Flexible", short: "Any Batch", tag: "Flexible" },
+  { value: "4:00 – 5:30 PM", short: "4:00 – 5:30 PM", tag: "Batch 1" },
+  { value: "6:00 – 7:30 PM", short: "6:00 – 7:30 PM", tag: "Batch 2" },
 ];
 
 export const GRADE_OPTIONS = [

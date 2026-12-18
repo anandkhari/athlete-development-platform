@@ -27,8 +27,9 @@ function AdultsRegisterFormContent() {
   const [form, setForm] = useState({
     primary_sport: initialSport,
     name: "",
+    age: "",
     phone: "",
-    preferred_time: "Early Morning (6:00 – 8:00 AM)",
+    preferred_time: "4:00 – 5:30 PM",
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -45,7 +46,11 @@ function AdultsRegisterFormContent() {
     setError("");
 
     const phoneDigits = cleanTenDigits(form.phone);
+    const parsedAge = parseInt(form.age, 10);
     if (!form.name.trim()) return setError("Please enter your full name.");
+    if (!parsedAge || Number.isNaN(parsedAge) || parsedAge < 14 || parsedAge > 90) {
+      return setError("Please enter a valid age (14 – 90 years).");
+    }
     if (phoneDigits.length !== 10) {
       return setError("Please enter a valid 10-digit phone / WhatsApp number.");
     }
@@ -56,6 +61,7 @@ function AdultsRegisterFormContent() {
       const fd = new FormData();
       fd.append("applicant_type", "adult");
       fd.append("name", form.name.trim());
+      fd.append("age", String(parsedAge));
       fd.append("primary_sport", form.primary_sport);
       fd.append("guardian_phone", phoneDigits);
       fd.append("whatsapp_phone", phoneDigits);
@@ -78,6 +84,7 @@ function AdultsRegisterFormContent() {
     setForm((prev) => ({
       ...prev,
       name: "",
+      age: "",
       phone: "",
     }));
   };
@@ -106,26 +113,44 @@ function AdultsRegisterFormContent() {
                   Adults Registration
                 </h1>
                 <p className="text-sm text-slate-500">
-                  4 quick details — takes under 15 seconds.
+                  5 quick details — takes under 15 seconds.
                 </p>
                 <RegisterHelpStrip whatsappTopic="adults swimming or badminton registration" />
               </div>
 
               <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-8 space-y-6">
-                {/* 1. Full Name */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-2">
-                    Your Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    autoComplete="name"
-                    value={form.name}
-                    onChange={(e) => setField("name", e.target.value)}
-                    placeholder="e.g. Rajesh Kumar"
-                    className="w-full px-4 py-3.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#05b292]/25 focus:border-[#05b292]"
-                  />
+                {/* 1. Full Name + Age */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-2">
+                      Your Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoComplete="name"
+                      value={form.name}
+                      onChange={(e) => setField("name", e.target.value)}
+                      placeholder="e.g. Rajesh Kumar"
+                      className="w-full px-4 py-3.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#05b292]/25 focus:border-[#05b292]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-2">
+                      Age (Years) *
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      required
+                      min="14"
+                      max="90"
+                      value={form.age}
+                      onChange={(e) => setField("age", e.target.value)}
+                      placeholder="e.g. 32"
+                      className="w-full px-4 py-3.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#05b292]/25 focus:border-[#05b292]"
+                    />
+                  </div>
                 </div>
 
                 {/* 2. Phone / WhatsApp */}
@@ -172,7 +197,7 @@ function AdultsRegisterFormContent() {
                     <Clock className="w-3.5 h-3.5 text-[#059669]" />
                     <span>Preferred Time *</span>
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 gap-3">
                     {TIME_SLOTS.map((slot) => {
                       const active = form.preferred_time === slot.value;
                       return (

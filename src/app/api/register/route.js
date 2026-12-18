@@ -167,7 +167,19 @@ export async function POST(request) {
       );
     }
 
+    let adultAge = null;
     if (isAdult) {
+      const rawAge = String(fields.age || "").trim();
+      if (rawAge) {
+        const parsed = parseInt(rawAge, 10);
+        if (Number.isNaN(parsed) || parsed < 14 || parsed > 90) {
+          return NextResponse.json(
+            { error: "Please enter a valid age (14–90 years)." },
+            { status: 400 }
+          );
+        }
+        adultAge = parsed;
+      }
       if (!preferredTime) {
         return NextResponse.json(
           { error: "Please select your preferred time slot." },
@@ -279,6 +291,10 @@ export async function POST(request) {
       regTags.push(`Time: ${preferredTime}`);
     }
 
+    const effectiveDob =
+      dateOfBirth ||
+      (isAdult && adultAge ? `${new Date().getFullYear() - adultAge}-01-01` : null);
+
     // Insert strictly into Little India Public School as Pending Approval (status: 'inactive')
     const { data: created, error: insertErr } = await supabase
       .from("players")
@@ -288,7 +304,7 @@ export async function POST(request) {
           name,
           primary_sport: primarySport,
           position,
-          date_of_birth: dateOfBirth,
+          date_of_birth: effectiveDob,
           gender,
           grade_class: gradeClass,
           photo_url: photoUrl,
