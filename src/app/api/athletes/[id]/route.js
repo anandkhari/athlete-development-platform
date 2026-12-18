@@ -105,7 +105,16 @@ export async function GET(_request, { params }) {
     if (playerErr) {
       return NextResponse.json({ error: playerErr.message }, { status: 500 });
     }
-    if (!player || player.status !== "active") {
+    if (!player) {
+      return NextResponse.json({ error: "Athlete not found." }, { status: 404 });
+    }
+    const isSwimPlayer = String(player.primary_sport || "").toLowerCase().includes("swim");
+    const playerTagsLower = Array.isArray(player.tags)
+      ? player.tags.map((t) => String(t).toLowerCase().trim())
+      : [];
+    const isPendingLead = playerTagsLower.includes("pending approval");
+    const canViewPassport = player.status === "active" || (isSwimPlayer && !isPendingLead);
+    if (!canViewPassport) {
       return NextResponse.json({ error: "Athlete not found." }, { status: 404 });
     }
     if (assessErr) {

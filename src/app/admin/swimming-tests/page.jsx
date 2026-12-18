@@ -621,12 +621,19 @@ export default function SwimmingTestsPage() {
                     return (
                       <tr key={s.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
-                          <Link
-                            href={`/admin/players/${s.id}`}
-                            className="font-bold text-slate-900 hover:text-sky-700"
-                          >
-                            {s.name}
-                          </Link>
+                          <div className="flex items-center gap-1.5">
+                            <Link
+                              href={`/admin/players/${s.id}`}
+                              className="font-bold text-slate-900 hover:text-sky-700"
+                            >
+                              {s.name}
+                            </Link>
+                            {s.inactive && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                                inactive
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] text-slate-400">
                             {s.batch} {s.grade_class ? `· Class ${s.grade_class}` : ""}
                           </div>
@@ -813,6 +820,11 @@ export default function SwimmingTestsPage() {
                   <div>
                     <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
                       {s.name}
+                      {s.inactive && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                          inactive
+                        </span>
+                      )}
                       <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">
                         {hist.length} {hist.length === 1 ? "test" : "tests"}
                       </span>

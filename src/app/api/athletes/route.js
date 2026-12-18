@@ -119,14 +119,13 @@ export async function GET(request) {
 
     const supabase = getAdminClient();
 
-    // Fetch strictly real active players from Supabase
+    // Fetch players from Supabase (Football stays active-only; Swimming includes inactive enrolled swimmers, excluding Pending Approval leads)
     const { data: dbPlayers, error: pErr } = await supabase
       .from("players")
       .select(
-        "id, name, jersey_number, position, primary_sport, grade_class, gender, date_of_birth, photo_url, tags"
+        "id, name, jersey_number, position, primary_sport, grade_class, gender, date_of_birth, photo_url, tags, status"
       )
       .eq("school_id", schoolId)
-      .eq("status", "active")
       .order("name", { ascending: true });
 
     if (pErr) {
@@ -205,10 +204,18 @@ export async function GET(request) {
       return "football";
     };
 
-    // Include ALL active Football & Swimming students (Scholarship + Standard Batches)
+    // Include active Football students + active & inactive Swimming students (excluding unapproved Pending Approval leads)
     const allSchoolPlayers = (dbPlayers || []).filter((p) => {
       const sp = normalizeSportKey(p.primary_sport);
-      return sp === "football" || sp === "swimming";
+      if (sp === "football") return p.status === "active";
+      if (sp === "swimming") {
+        if (p.status === "active") return true;
+        const tags = Array.isArray(p.tags)
+          ? p.tags.map((t) => String(t).toLowerCase().trim())
+          : [];
+        return !tags.includes("pending approval");
+      }
+      return false;
     });
 
     const getSportLabel = (sp) => {

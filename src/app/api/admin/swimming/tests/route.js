@@ -94,16 +94,21 @@ export async function GET(request) {
       .from("players")
       .select("id, name, grade_class, gender, primary_sport, tags, status, photo_url")
       .eq("school_id", schoolId)
-      .eq("status", "active")
       .order("name", { ascending: true });
 
     if (pErr) {
       return NextResponse.json({ error: pErr.message }, { status: 500 });
     }
 
-    const swimmers = (allPlayers || []).filter((p) =>
-      String(p.primary_sport || "").toLowerCase().includes("swim")
-    );
+    // Include active AND inactive enrolled swimmers (exclude unapproved Pending Approval website leads)
+    const swimmers = (allPlayers || []).filter((p) => {
+      if (!String(p.primary_sport || "").toLowerCase().includes("swim")) return false;
+      if (p.status === "active") return true;
+      const tags = Array.isArray(p.tags)
+        ? p.tags.map((t) => String(t).toLowerCase().trim())
+        : [];
+      return !tags.includes("pending approval");
+    });
 
     if (swimmers.length === 0) {
       return NextResponse.json({ swimmers: [], testDates: [] });
@@ -187,6 +192,7 @@ export async function GET(request) {
         grade_class: s.grade_class || null,
         gender: s.gender || null,
         batch: getBatchLabel(s.tags),
+        inactive: s.status !== "active",
         photo_url: s.photo_url || null,
         history: dateEntries, // sorted newest -> oldest
       };
